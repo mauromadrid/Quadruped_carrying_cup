@@ -1,6 +1,6 @@
-# Milestone plan (draft v0.1, 2026-12-10)
+# Milestone plan (v1.0, agreed 2026-12-10)
 
-Status: **proposed v0.1**, for discussion with Mauro. Changes go through `reference/decisions.md`.
+Status: **agreed v1.0** (2026-12-10). Changes go through `reference/decisions.md`.
 Owner: Orchestrator (agent 0). Gate evidence produced by Test & verification (agent 7), reviewed by the Reviewer (agent 8) and Mauro.
 Builds on: requirements v1.0 (`design/requirements-and-metrics.md`), interface contracts v1.0 (`design/interface-contracts.md`), agent roster v2 (`design/agent-roster.md`), control architecture (`design/control-architecture-options.md`).
 
@@ -68,7 +68,7 @@ Hard dependencies (a track cannot finish before these):
 
 ## 4. Compute budget (main schedule risk)
 
-All simulation, RL training and the MC suite run on Mauro's machine (GTX 1650, Parallel Computing Toolbox), so compute is the shared bottleneck.
+All simulation, RL training and the MC suite run on Mauro's machine, so compute is the shared bottleneck. Checked 2026-12-10: AMD Ryzen 7 5800HS, **8 physical cores / 16 threads, 16 GB RAM**, GTX 1650. Parallel Computing Toolbox is **not installed yet** and is needed for `parsim` and RL training: install before G0. With 16 GB RAM, **4 workers** is the planned count (a Simscape Multibody worker takes roughly 2 to 3 GB); 6 is possible if measured memory allows.
 
 Rough sizing of the G7 results run: about 10 MC test cases x 20 seeds x 3 controllers = **~600 runs**. At a 30 s mission segment per run:
 - real-time factor 0.05 (NFR-05 Must) -> ~600 s per run -> **~100 h** serial: does not fit;
@@ -99,10 +99,11 @@ Cut from the top. Items further down are only cut with Mauro's explicit OK.
 | G6 to G7 | Video shots recorded from the frozen model (Mechanics Explorer / Simulink 3D Animation), screen captures of the agents at work |
 | G8 | Final edit, captions, upload with the tag in the title, submission form |
 
-## 7. Open questions for Mauro
+## 7. Answers (agreed with Mauro, 2026-12-10)
 
-1. **Holidays:** how available are you (and your machine) between 24 Dec and 1 Jan? The plan assumes reduced work, with G1 before Christmas and G2 on 8 Jan.
-2. **Gate dates:** are Fridays good for gate reviews, and is one gate per week a review load you are happy with?
-3. **Fun-task fallback review on Fri 29 Jan (G4)**, criterion L2 below 50 % on set N. OK?
-4. **Feature freeze on Fri 12 Feb** with one week of results runs and one week of README and video. Too early or too late?
-5. **Compute:** how many CPU cores does your machine have (sets the `parsim` worker count in section 4)?
+Mauro agreed the plan as proposed, so the assumptions above stand:
+1. Holidays: reduced work 24 Dec to 1 Jan, G1 before Christmas, G2 on 8 Jan.
+2. Gate reviews on Fridays (G1 on Wed 23 Dec), at most one gate per week.
+3. Fun-task fallback review on Fri 29 Jan (G4), switch to door opening if L2 is below 50 % on set N.
+4. Feature freeze on Fri 12 Feb.
+5. Compute: 8 cores / 16 GB RAM, 4 `parsim` workers (section 4). Parallel Computing Toolbox to be installed before G0.
