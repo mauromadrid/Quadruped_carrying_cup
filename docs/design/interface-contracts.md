@@ -1,6 +1,6 @@
-# Interface contracts (draft v0.1 for discussion, 2026-12-10)
+# Interface contracts (v1.0, agreed 2026-12-10)
 
-Status: **proposed v0.1**. Once agreed, changes go through `reference/decisions.md` and bump `IFACE_VERSION`.
+Status: **agreed v1.0** (2026-12-10). Changes go through `reference/decisions.md` and bump `IFACE_VERSION`.
 Owner: Orchestrator (agent 0). Compliance checked by the Reviewer (agent 8) and by an automated interface test (section 9).
 Builds on: requirements v1.0 (`design/requirements-and-metrics.md`), control architecture (`design/control-architecture-options.md`), robot and sensors (`design/robot-model-options.md`, `design/fun-task-options.md` section 4).
 
@@ -193,7 +193,7 @@ The joint-level PD runs inside the plant, at the plant's rate, as on real Unitre
 | `vio_dpose` | double [7] | m, quat | Relative camera motion since last frame `[dx dy dz qw qx qy qz]` |
 | `vio_cov` | double [6] | m², rad² | Diagonal covariance of `vio_dpose` |
 
-VIO is emulated (ground-truth motion + drift and noise model), not implemented as a visual odometry algorithm. See open question 2.
+VIO is emulated (ground-truth motion + drift and noise model), not implemented as a visual odometry algorithm (decision 2 in section 10).
 
 `BallDetectionBus` (100 Hz)
 | Element | Type, size | Unit | Description |
@@ -455,14 +455,14 @@ All metrics read ground truth (`gt`), never the estimate, so EKF and GT runs are
 
 ## 9. Compliance and versioning
 
-- `IFACE_VERSION` (string, e.g. `"0.1"`) is in the dictionary; every model checks it in its InitFcn and errors on mismatch.
+- `IFACE_VERSION` (string, currently `"1.0"`) is in the dictionary; every model checks it in its InitFcn and errors on mismatch.
 - `tests/interfaces/tInterfaceCompliance.m` (Test agent) loads each model, checks that root inports and outports use exactly the bus types and sample times in section 3.1, and that no controller-side model references `GroundTruthBus`. Runs in the smoke suite.
 - Each subsystem ships a **stub** with its real ports that outputs valid, constant data (e.g. a standing robot, an empty map), so every agent can run the full top model from day one with the other subsystems stubbed.
 - Changing a boundary bus: propose in `reference/decisions.md`, bump `IFACE_VERSION`, regenerate the dictionary, update stubs. Adding a field at the end of a bus is a minor bump; removing or renaming one is a major bump and needs Mauro's OK.
 
-## 10. Open questions for Mauro
+## 10. Decisions (agreed with Mauro, 2026-12-10)
 
-1. **Hybrid actuator command.** Proposed: torque feedforward plus a joint PD inside the plant (as Unitree drivers do), so the decoupled baseline can run as pure PD and the WBC as pure torque with light damping. Alternative: torque only. Recommendation: hybrid.
-2. **VIO.** Proposed: emulate VIO output (true motion + drift/noise model) rather than implementing a visual odometry algorithm on rendered images, which would need Unreal and a GPU. The EKF fusion is real either way. Recommendation: emulate.
-3. **Rates.** WBC 1 kHz, MPC 100 Hz, planning and Mission 50 Hz, map 10 Hz. NFR-05 (real-time factor >= 0.05) may force the WBC down to 500 Hz; the contract allows that by changing only `TS_CTRL`.
-4. **Slosh observer.** Proposed: a cup IMU beside the cup on the gripper, plus a pendulum observer, so MIS-05 and the RL residual have a slosh estimate without ground truth. Alternative: let the controller see the true slosh state (simpler, less realistic).
+1. **Hybrid actuator command.** Torque feedforward plus a joint PD inside the plant, as on Unitree motor drivers: `tau = tau_ff + kp*(q_des - q) + kd*(qd_des - qd)`. The WBC sends its torques with light damping; the decoupled baseline, stand-up and safe stop use position targets; `kp = kd = 0` gives pure torque control.
+2. **VIO is emulated.** True camera motion between frames plus noise, slow drift (about 1 % of distance travelled) and dropouts, fed to the real EKF. No rendered images or visual odometry algorithm (would need Unreal and a stronger GPU). The bus allows a real VIO later without changes.
+3. **Rates.** WBC and estimator 1 kHz (standard for torque-controlled legged robots, fast feedback on impacts); MPC 100 Hz (horizon ~one gait cycle, capped by the 10 ms solve budget); planning, Stateflow and RL 50 Hz (footholds change once per step, ~15 updates per 3.4 Hz slosh cycle, strike timing); sensors at their real frame rates. If NFR-05 needs it, the WBC can drop to 500 Hz by changing only `TS_CTRL`.
+4. **Slosh observer.** A cup IMU beside the cup on the gripper drives a 4-state pendulum observer (same model as the plant's slosh), giving `slosh_ang`, `slosh_rate` and `spill_margin_est` to Mission (MIS-05) and the RL residual without ground truth.
