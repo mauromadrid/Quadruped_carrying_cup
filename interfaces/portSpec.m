@@ -65,7 +65,7 @@ S.slots = [
         {'map', 'stairs', 'objects', 'ball'}, {
         'STUB', 'model', 'perception_stub'
         'REAL', 'model', 'perception'}, 'agent 2 (Perception)')
-    slot('Mission', {'est', 'cup_est', 'map', 'stairs', 'objects', 'ball', 'diag', 'scenario'}, {'mission'}, {
+    slot('Mission', {'est', 'cup_est', 'map', 'stairs', 'objects', 'ball', 'diag'}, {'mission'}, {
         'STUB', 'model', 'mission_stub'
         'REAL', 'model', 'mission'}, 'agent 6 (Mission)')
     slot('Planning', {'est', 'cup_est', 'map', 'stairs', 'objects', 'ball', 'mission'}, ...

@@ -10,13 +10,23 @@ function ddPath = defineInterfaces()
 %   Changing a bus: log it in docs/reference/decisions.md and bump
 %   IFACE_VERSION (minor = field appended at the end, major = rename/remove).
 
-IFACE_VERSION = '1.0';
+IFACE_VERSION = '1.1';   % 1.1: Mission no longer reads ScenarioBus (decision 2026-12-10)
 
 here = fileparts(mfilename('fullpath'));
 ddPath = fullfile(here, 'interfaces.sldd');
 
 % Start from a clean dictionary so removed entries do not linger.
 Simulink.data.dictionary.closeAll('interfaces.sldd', '-discard');
+% Drop enum classes registered by the old dictionary, so the new definitions
+% are used in this session (avoids "defined externally" warnings).
+enumNames = enumSpec();
+for k = 1:size(enumNames, 1)
+    try
+        Simulink.clearIntEnumType(enumNames{k, 1});
+    catch
+        % not loaded, or instances still in a workspace: harmless
+    end
+end
 if isfile(ddPath)
     delete(ddPath);
 end

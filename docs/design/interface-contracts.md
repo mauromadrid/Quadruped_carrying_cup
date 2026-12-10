@@ -140,7 +140,8 @@ Benchmark controllers map to variants: **D** = Control D, RLResidual Off; **W** 
 | `EeRefBus` (final) | RLResidual | 50 Hz | Control |
 | `PostureRefBus` | Planning | 50 Hz | Control |
 | `ControlDiagBus` | Control | 1 kHz | Mission (health), logging |
-| `ScenarioBus`, `FaultBus` | TestHarness | 1 kHz | Plant, Perception, Mission (fault injection points only) |
+| `ScenarioBus` | TestHarness | 1 kHz | Plant only (IFACE 1.1: Mission takes the nominal course from `params.mission`, never from the scenario) |
+| `FaultBus` | TestHarness | 1 kHz | Plant (push, sensor dropout), Perception (`map_conf_override` only) |
 
 The RLResidual block always sits in the path; in the Off variant it is a pass-through, so Control always reads the final `EeRefBus` from one place.
 

@@ -32,4 +32,14 @@ params.levels.waiter_max = struct('must', deg2rad(15), 'should', deg2rad(8));   
 % Environments (requirements 1.1): slope of the stair flight, rad
 params.env.names = {'FLAT', 'S17', 'S20', 'MISSION'};
 params.env.slope = [0, atan(0.17/0.28), atan(0.20/0.22), 0];
+
+% Mission plan: the NOMINAL course as Mission knows it (IFACE 1.1). Mission
+% never reads ScenarioBus; randomised stairs, pedestal pose and ball
+% launches must be perceived. PLACEHOLDER values, owner agent 6 (Mission),
+% layout of ENV-MISSION set with agent 7.
+params.mission.env = 'FLAT';                   % set from cfg.env by makeSimInput users
+params.mission.start_pose = [0 0 0 0];         % [x y z yaw], W
+params.mission.stair_bottom_x = 1.0;           % m, first riser 1 m ahead (set N)
+params.mission.top_landing_goal = [3.2 0 1.02 0];   % [x y z yaw], S17 top landing (6 x 17 cm)
+params.mission.pedestal_area = [2 3 -1 1];     % [xmin xmax ymin ymax] search area, not the true pose
 end
