@@ -6,6 +6,6 @@ Status: planning. Design documents live in `docs/`:
 
 - `docs/reference/challenge-brief.md`: challenge rules, scoring and deliverables
 - `docs/reference/decisions.md`: decision log
-- `docs/design/`: robot model, control architecture, agent roster, requirements and metrics, fun task, interface contracts
+- `docs/design/`: robot model, control architecture, agent roster, requirements and metrics, fun task, interface contracts, milestones
 
 Robot descriptions will come from [unitreerobotics/unitree_ros](https://github.com/unitreerobotics/unitree_ros) (BSD-3-Clause), credited here once imported.
