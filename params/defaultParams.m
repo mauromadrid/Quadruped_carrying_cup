@@ -1,0 +1,35 @@
+function params = defaultParams()
+%DEFAULTPARAMS Physical and test parameters shared by models, tests and +metrics.
+%   Values marked PLACEHOLDER are set properly by their owner agent (mostly
+%   the Plant agent at G1 from the B2/Z1 URDF). Requirement numbers refer to
+%   docs/design/requirements-and-metrics.md.
+
+params.g = 9.81;                               % m/s^2, gravity magnitude (W z up)
+
+% Robot (Plant agent fills from the URDF at G1)
+params.robot.q_stand = [repmat([0 0.8 -1.5], 1, 4), zeros(1, 6)]';  % PLACEHOLDER rad, legs + arm
+params.robot.base_height_stand = 0.55;         % PLACEHOLDER m, nominal standing height
+params.robot.T_gripper_tcp = eye(4);           % PLACEHOLDER
+
+% Cup (requirements 1.4)
+params.cup.inner_diameter = 0.08;              % m
+params.cup.height = 0.10;                      % m
+params.cup.water_height = 0.08;                % m
+params.cup.freeboard = 0.02;                   % m (spill when wall rise >= freeboard)
+params.cup.mass_water = 0.40;                  % kg
+params.cup.mass_cup = 0.10;                    % kg
+
+% Failure definitions (requirements 1.5)
+params.fall.max_roll = deg2rad(30);            % rad
+params.fall.max_pitch_from_slope = deg2rad(30);% rad
+params.fall.min_height_ratio = 0.5;            % of nominal standing height above local terrain
+
+% Pass levels used by +metrics
+params.levels.spill_margin = struct('must', 0, 'should', 0.5);                 % CUP-04 (> must, >= should)
+params.levels.waiter_rms = struct('must', deg2rad(5), 'should', deg2rad(2));    % CUP-05
+params.levels.waiter_max = struct('must', deg2rad(15), 'should', deg2rad(8));   % CUP-05
+
+% Environments (requirements 1.1): slope of the stair flight, rad
+params.env.names = {'FLAT', 'S17', 'S20', 'MISSION'};
+params.env.slope = [0, atan(0.17/0.28), atan(0.20/0.22), 0];
+end

@@ -1,0 +1,64 @@
+classdef tSmokeTop < matlab.unittest.TestCase
+    % Smoke suite: b2z1_top runs end to end and logs every contract signal.
+    % G0: one run on stubs. Later gates add one set-N run per task here
+    % (NFR-06: whole smoke suite <= 30 min).
+
+    properties (Constant)
+        LogNames = {'scenario', 'cmd', 'gt', 'est', 'cup_est', 'stairs', 'objects', ...
+            'ball', 'mission', 'gait', 'footholds', 'ee_ref', 'diag'};
+    end
+
+    methods (Test)
+        function topRunsOnStubs(tc)
+            cfg = defaultCfg();
+            cfg.stopTime = 0.5;
+            out = sim(makeSimInput(cfg));
+            tc.assertEmpty(out.ErrorMessage);
+            names = out.logsout.getElementNames();
+            tc.verifyEqual(sort(names(:)).', sort(tSmokeTop.LogNames));
+
+            run = metrics.loadRun(out);
+            tc.verifyEqual(run.gt.t(end), 0.5, 'AbsTol', 1e-9);
+            tc.verifyEqual(numel(run.gt.t), 501);            % 1 kHz
+            tc.verifyEqual(numel(run.est.t), 101);           % 200 Hz (decimated)
+            tc.verifyEqual(numel(run.mission.t), 26);        % 50 Hz
+            tc.verifyTrue(all(run.est.valid));
+            tc.verifyTrue(allFinite(run), 'NaN or Inf on a logged bus');
+
+            r = metrics.runOutcome(run);
+            tc.verifyTrue(r.success, 'Stub robot should stand without falling');
+        end
+
+        function everyVariantChoiceCompiles(tc)
+            % Each non-default choice must at least compile (placeholders included).
+            S = portSpec();
+            map = struct('TestInputs', 'testInputs', 'Plant', 'plant', ...
+                'StateSource', 'stateSource', 'Perception', 'perception', ...
+                'Mission', 'mission', 'Planning', 'planning', ...
+                'RLResidual', 'rl', 'Control', 'controller');
+            for k = 1:numel(S.slots)
+                slot = S.slots(k);
+                for c = 2:size(slot.choices, 1)
+                    cfg = defaultCfg();
+                    cfg.(map.(slot.name)) = slot.choices{c, 1};
+                    cfg.stopTime = 0.01;
+                    out = sim(makeSimInput(cfg));
+                    tc.verifyEmpty(out.ErrorMessage, sprintf('%s = %s', slot.name, slot.choices{c, 1}));
+                end
+            end
+        end
+    end
+end
+
+function ok = allFinite(s)
+ok = true;
+f = fieldnames(s);
+for k = 1:numel(f)
+    v = s.(f{k});
+    if isstruct(v)
+        ok = ok && allFinite(v);
+    elseif isnumeric(v) && isfloat(v)
+        ok = ok && all(isfinite(v(:)));
+    end
+end
+end
