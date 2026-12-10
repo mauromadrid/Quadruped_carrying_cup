@@ -1,0 +1,27 @@
+function cfg = defaultCfg()
+%DEFAULTCFG Run configuration: variant choices and scenario selection.
+%   Variant labels per slot of b2z1_top.slx (see interfaces/portSpec.m):
+%     cfg.testInputs  'STUB' | 'REAL'
+%     cfg.plant       'STUB' | 'SIM'
+%     cfg.stateSource 'GT'   | 'EKF'
+%     cfg.perception  'STUB' | 'REAL'
+%     cfg.mission     'STUB' | 'REAL'
+%     cfg.planning    'STUB' | 'REAL'
+%     cfg.rl          'OFF'  | 'POLICY'
+%     cfg.controller  'STUB' | 'D' | 'W'
+%   Benchmark controllers: D = controller D + rl OFF, W = controller W +
+%   rl OFF, W+RL = controller W + rl POLICY.
+cfg.testInputs  = 'STUB';
+cfg.plant       = 'STUB';
+cfg.stateSource = 'GT';
+cfg.perception  = 'STUB';
+cfg.mission     = 'STUB';
+cfg.planning    = 'STUB';
+cfg.rl          = 'OFF';
+cfg.controller  = 'STUB';
+
+cfg.noise    = false;      % sensor noise (set R)
+cfg.env      = 'FLAT';     % FLAT | S17 | S20 | MISSION
+cfg.seed     = 0;
+cfg.stopTime = 1;          % s
+end
