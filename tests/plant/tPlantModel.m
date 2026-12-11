@@ -64,7 +64,9 @@ classdef tPlantModel < matlab.unittest.TestCase
             in = Simulink.SimulationInput(h).setModelParameter('StopTime', '1');
             low = plantRun('FLAT');
             low.pos1(3) = low.pos1(3) - 0.05;
-            o = sim([in.setVariable('PLANT_RT', plantRun('S17', true), 'Workspace', h), ...
+            cfg = defaultCfg(); cfg.env = 'S17';
+            s17 = makeScenario(cfg);
+            o = sim([in.setVariable('PLANT_RT', plantRun(s17, true), 'Workspace', h).setVariable('SCN', s17, 'Workspace', h), ...
                      in.setVariable('PLANT_RT', low, 'Workspace', h)], 'ShowProgress', 'off');
             m0 = urdfMass(tc.Rb);
             tc.verifyEqual(o(1).logsout.get('plant_mass').Values.Data(end), m0 + tc.P.cup.mass, 'RelTol', 1e-6);
@@ -74,6 +76,59 @@ classdef tPlantModel < matlab.unittest.TestCase
             g = o(2).logsout.get('gt').Values;
             tc.verifyEqual(g.state.p_WB.Data(end, 3), tc.Gt.state.p_WB.Data(1001, 3) - 0.05, 'AbsTol', 0.01);
             tc.verifyFalse(any(g.cup.active.Data));
+        end
+
+        function scenarioReachesPlant(tc)
+            % Start pose and payload of a randomised scenario (set R).
+            h = 'b2z1_plant_harness';
+            cfg = defaultCfg(); cfg.seed = 3; cfg.env = 'S17';
+            scn = makeScenario(cfg);
+            in = Simulink.SimulationInput(h).setModelParameter('StopTime', '0.5');
+            o = sim(in.setVariable('SCN', scn, 'Workspace', h) ...
+                .setVariable('PLANT_RT', plantRun(scn, true), 'Workspace', h));
+            g = o.logsout.get('gt').Values;
+            tc.verifyEqual(g.state.p_WB.Data(1, 1:2)', scn.start_pose(1:2), 'AbsTol', 1e-6);
+            qw = g.state.q_WB.Data(1, :);
+            tc.verifyEqual(2 * atan2(qw(4), qw(1)), scn.start_pose(4), 'AbsTol', 1e-6);
+            tc.verifyEqual(o.logsout.get('plant_mass').Values.Data(end), ...
+                urdfMass(tc.Rb) + tc.P.cup.mass * scn.payload_scale, 'RelTol', 1e-6);
+        end
+
+        function scenarioFrictionActs(tc)
+            % Pushing the feet apart sideways: they grip at mu 0.9, slide at 0.05.
+            h = 'b2z1_plant_harness';
+            cmd = standCmd();
+            cmd.q_des([1 7]) = cmd.q_des([1 7]) - 0.15;      % right hips out
+            cmd.q_des([4 10]) = cmd.q_des([4 10]) + 0.15;    % left hips out
+            mu = [0.9 0.05];
+            spread = zeros(1, 2);
+            for k = 1:2
+                cfg = defaultCfg(); cfg.scenario.mu = mu(k);
+                scn = makeScenario(cfg);
+                in = Simulink.SimulationInput(h).setModelParameter('StopTime', '1');
+                in = in.setVariable('CMD', cmd, 'Workspace', h).setVariable('SCN', scn, 'Workspace', h);
+                o = sim(in.setVariable('PLANT_RT', plantRun(scn), 'Workspace', h));
+                pf = o.logsout.get('gt').Values.state.p_feet.Data;    % 3 x 4 x N
+                y = squeeze(pf(2, :, :));
+                w = (y(2, :) + y(4, :) - y(1, :) - y(3, :)) / 2;
+                spread(k) = w(end) - w(1);
+            end
+            tc.verifyLessThan(spread(1), 0.01);
+            tc.verifyGreaterThan(spread(2), spread(1) + 0.02);
+        end
+
+        function scenarioMismatchStopsRun(tc)
+            h = 'b2z1_plant_harness';
+            cfg = defaultCfg(); cfg.scenario.mu = 0.4;
+            in = Simulink.SimulationInput(h).setModelParameter('StopTime', '0.01');
+            in = in.setVariable('PLANT_RT', plantRun(makeScenario(cfg)), 'Workspace', h);
+            failed = false;
+            try
+                sim(in);
+            catch
+                failed = true;
+            end
+            tc.verifyTrue(failed, 'ScenarioBus and RT disagreed but the run continued');
         end
 
         function nfr01LimitsFromUrdf(tc)

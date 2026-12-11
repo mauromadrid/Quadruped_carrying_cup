@@ -1,0 +1,37 @@
+function scn = makeScenario(cfg)
+%MAKESCENARIO ScenarioBus values of a run, from cfg.env, cfg.seed, cfg.scenario.
+%   cfg.seed = 0      nominal conditions (set N, requirements 1.2)
+%   cfg.seed = 1..20  randomised conditions (set R, requirements 1.3); the
+%                     same seed always gives the same scenario
+%   cfg.scenario      optional struct overriding single fields, e.g. mu
+%   start_pose = [x y z yaw]: z is the ground height under the start.
+arguments
+    cfg (1,1) struct = defaultCfg()
+end
+p = defaultParams();
+dd = Simulink.data.dictionary.open('interfaces.sldd');
+scn = Simulink.Bus.createMATLABStruct('ScenarioBus', [], [1 1], dd);
+scn.valid = true;
+e = find(strcmp(p.env.names, cfg.env));
+assert(~isempty(e), 'Unknown env %s', cfg.env);
+scn.env = int32(e);
+scn.seed = int32(cfg.seed);
+scn.mu = 0.6;
+scn.payload_scale = 1;
+if cfg.seed > 0
+    r = RandStream('mt19937ar', 'Seed', cfg.seed);
+    u = @(n, a) a * (2 * rand(r, n, 1) - 1);        % uniform in [-a, a]
+    scn.mu = 0.4 + 0.5 * rand(r);
+    scn.riser_dh = u(numel(scn.riser_dh), 0.01);
+    scn.tread_dd = u(numel(scn.tread_dd), 0.02);
+    scn.payload_scale = 1 + u(1, 0.2);
+    scn.start_pose([1 2 4]) = [u(2, 0.05); u(1, deg2rad(5))];
+end
+if isfield(cfg, 'scenario')
+    f = fieldnames(cfg.scenario);
+    for k = 1:numel(f)
+        assert(isfield(scn, f{k}), 'ScenarioBus has no field %s', f{k});
+        scn.(f{k})(:) = cfg.scenario.(f{k});        % keeps type and size
+    end
+end
+end

@@ -105,7 +105,13 @@ for b = {'MechanismConfiguration', sprintf('Solver\nConfiguration')}
         connect(m, 'World', 'R1', b{1}, 'R1');
     end
 end
-connect(m, 'base_joint', 'L1', 'World', 'R1');
+% Start pose: base_joint starts at [0 0 P.h0] of this frame.
+add_block('sm_lib/Frames and Transforms/Rigid Transform', [m '/start_tf'], 'Position', [-300 0 -260 40]);
+set_param([m '/start_tf'], 'TranslationMethod', 'Cartesian', 'TranslationCartesianOffset', 'RT.start_xyz', ...
+    'TranslationCartesianOffset_conf', 'runtime', 'RotationMethod', 'StandardAxis', 'RotationStandardAxis', '+Z', ...
+    'RotationAngle', 'RT.start_yaw', 'RotationAngleUnits', 'rad', 'RotationAngle_conf', 'runtime');
+connect(m, 'start_tf', 'L1', 'World', 'R1');
+connect(m, 'base_joint', 'L1', 'start_tf', 'R1');
 connect(m, 'base_joint', 'R1', 'base_link', 'L1');
 set_param([m '/MechanismConfiguration'], 'UniformGravity', 'Constant', 'GravityVector', '[0 0 -P.g]');
 
@@ -258,7 +264,8 @@ end
 function setContact(cf)
 set_param(cf, 'NormalStiffness', 'P.contact.k', 'NormalDamping', 'P.contact.d', ...
     'NormalTransitionRegionWidth', 'P.contact.w', 'FrictionType', 'SmoothStickSlip', ...
-    'CoefficientOfStaticFriction', 'P.contact.mu_s', 'CoefficientOfDynamicFriction', 'P.contact.mu_d', ...
+    'CoefficientOfStaticFriction', 'RT.mu', 'CoefficientOfStaticFriction_conf', 'runtime', ...
+    'CoefficientOfDynamicFriction', 'RT.mu', 'CoefficientOfDynamicFriction_conf', 'runtime', ...
     'FrictionalCriticalVelocity', 'P.contact.v_crit');
 end
 
@@ -320,8 +327,14 @@ for i = 1:numel(slot.in)
     set_param([mdl '/' sig], 'OutDataTypeStr', ['Bus: ' r.bus], 'BusOutputAsStruct', 'on', 'SampleTime', r.Ts);
     y = y + 70;
 end
-add_block('simulink/Sinks/Terminator', [mdl '/term_scenario'], 'Position', [140 110 160 124]);
-add_line(mdl, 'scenario/1', 'term_scenario/1');
+% Terrain, friction, payload and start pose reach Simscape through RT; stop if
+% the ScenarioBus of this run says something else.
+mf(mdl, 'ScenarioCheck', [120 100 200 134], ...
+    {'function ok = fcn(scn)', 'ok = checkScenario(scn, RT);'}, {}, 'TS_CTRL', false);
+add_line(mdl, 'scenario/1', 'ScenarioCheck/1');
+add_block('simulink/Model Verification/Assertion', [mdl '/scenario_matches_RT'], 'Position', [230 105 260 129], ...
+    'Enabled', 'on', 'StopWhenAssertionFail', 'on');
+add_line(mdl, 'ScenarioCheck/1', 'scenario_matches_RT/1');
 add_block('simulink/Sinks/Terminator', [mdl '/term_faults'], 'Position', [140 180 160 194]);
 add_line(mdl, 'faults/1', 'term_faults/1');
 
@@ -437,11 +450,11 @@ if withP
     p.Name = 'P';
     p.Scope = 'Parameter';
     p.Tunable = false;
-    if contains(ch.Script, 'RT)')
-        r = Stateflow.Data(ch);      % per-run values, tunable (model argument)
-        r.Name = 'RT';
-        r.Scope = 'Parameter';
-    end
+end
+if contains(ch.Script, 'RT)')
+    r = Stateflow.Data(ch);          % per-run values, tunable (model argument)
+    r.Name = 'RT';
+    r.Scope = 'Parameter';
 end
 if ~isempty(outBus)
     o = ch.find('-isa', 'Stateflow.Data', 'Name', outBus{1});

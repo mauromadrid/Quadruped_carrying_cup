@@ -47,7 +47,7 @@ end
 hws = get_param(h, 'ModelWorkspace');
 hws.assignin('CMD', cmd);
 hws.assignin('PLANT_RT', plantRun());
-hws.assignin('SCN', stubData('ScenarioBus'));
+hws.assignin('SCN', makeScenario());
 hws.assignin('FLT', stubData('FaultBus'));
 save_system(h, fullfile(projectRoot(), 'work', [h '.slx']));
 end

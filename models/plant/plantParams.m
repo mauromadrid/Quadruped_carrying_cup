@@ -51,7 +51,6 @@ P.gripper.kp = 20; P.gripper.kd = 0.5;
 P.contact.k = 1e5;                                 % N/m
 P.contact.d = 1e3;                                 % N s/m
 P.contact.w = 1e-4;                                % m, transition region
-P.contact.mu_s = 0.9; P.contact.mu_d = 0.7;        % overwritten per scenario later (ScenarioBus.mu)
 P.contact.v_crit = 1e-2;                           % m/s
 P.env_n_max = 6;                                   % build-time: stair bricks in the model
 P.env = envGeometry(env, P.env_n_max);             % contact bricks (floor + stairs), W

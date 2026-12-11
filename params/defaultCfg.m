@@ -24,6 +24,7 @@ cfg.noise    = false;      % sensor noise (set R)
 cfg.env      = 'FLAT';     % FLAT | S17 | S20 | MISSION
 cfg.cupHeld  = false;      % cup with water in the gripper (plant SIM)
 cfg.plantMode = 'Accelerator';   % compiled plant, about 4x faster (first build 5 min); 'Normal' to see the 3-D animation
-cfg.seed     = 0;
+cfg.seed     = 0;          % 0 nominal (set N), 1..20 randomised (set R), see makeScenario
+cfg.scenario = struct();   % ScenarioBus fields to override, e.g. struct('mu', 0.4)
 cfg.stopTime = 1;          % s
 end

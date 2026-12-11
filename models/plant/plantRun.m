@@ -1,21 +1,35 @@
-function RT = plantRun(env, held)
-%PLANTRUN Per-run values of the plant: terrain bricks and cup in the gripper.
-%   RT = plantRun('S17', true) is passed to b2z1_plant as its model argument
-%   RT, so a run can change environment or cup without recompiling the plant.
+function RT = plantRun(scn, held)
+%PLANTRUN Per-run values of the plant, from the run's ScenarioBus values.
+%   RT = plantRun(scn, held) is passed to b2z1_plant as its model argument
+%   RT, so a run can change terrain, friction, payload, start pose or cup
+%   without recompiling. scn: struct from makeScenario, or an env name for
+%   its nominal scenario. held: cup with water at the TCP.
+%   Simscape parameters cannot follow a signal, so the plant takes these
+%   values from RT and checks at run time that ScenarioBus agrees.
 %   Everything else is fixed at compile time in plantParams.m.
 arguments
-    env (1,:) char = 'FLAT'    % FLAT | S17 | S20 | MISSION
-    held (1,1) logical = false % cup with water held at the TCP
+    scn = 'FLAT'
+    held (1,1) logical = false
+end
+if ~isstruct(scn)
+    cfg = defaultCfg();
+    cfg.env = char(scn);
+    scn = makeScenario(cfg);
 end
 P = plantParams();
-RT.env = envGeometry(env, P.env_n_max);
+p = defaultParams();
+RT.env = envGeometry(p.env.names{scn.env}, P.env_n_max, scn.riser_dh(:), scn.tread_dd(:));
 for b = 1:size(RT.env.pos, 1)
     % One field per brick: Simscape run-time parameters cannot be indexed.
     RT.(sprintf('pos%d', b)) = RT.env.pos(b, :);
     RT.(sprintf('size%d', b)) = RT.env.size(b, :);
 end
+RT.mu = scn.mu;                                    % static = dynamic friction
+RT.start_xyz = scn.start_pose(1:3)';               % ground point under base_link
+RT.start_yaw = scn.start_pose(4);
 RT.held = double(held);
-RT.cup_mass = P.cup.mass * RT.held;
+RT.cup_mass = P.cup.mass * scn.payload_scale * RT.held;
 RT.cup_com = P.cup.com' * RT.held;
-RT.cup_moi = P.cup.moi * RT.held;
+RT.cup_moi = P.cup.moi * scn.payload_scale * RT.held;
+RT.scn_key = scenarioKey(scn);
 end
