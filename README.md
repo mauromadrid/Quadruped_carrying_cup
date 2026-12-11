@@ -13,7 +13,8 @@ Status: G0 (tooling and walking skeleton). Design documents live in `docs/`:
 
 ```matlab
 setupProject          % paths, Simulink Agentic Toolkit, interface dictionary
-runTests              % metric unit tests + interface compliance + smoke suite
+fetchUnitreeDescriptions   % once: robot URDFs and meshes into third_party/ (git-ignored)
+runTests              % metric unit tests + interface compliance + smoke suite + plant
 out = sim(makeSimInput(defaultCfg()));   % run b2z1_top (all stubs by default)
 run = metrics.loadRun(out);
 metrics.runOutcome(run)
@@ -31,6 +32,11 @@ metrics.runOutcome(run)
 | `+metrics/` | Shared metric functions (`loadRun`, `runOutcome`, `spillMargin`, `waiterError`, ...) |
 | `tests/` | `metrics/` unit tests, `interfaces/tInterfaceCompliance.m`, `smoke/` suite |
 | `tools/build/buildSkeleton.m` | Regenerates stubs, placeholders and the top model from `portSpec.m` |
+| `robot/b2z1.urdf` | Composed B2 + Z1 + gripper description (`tools/plant/composeB2Z1Urdf.m`) |
+| `tools/plant/` | Plant generator `buildPlant.m` (writes `models/plant/b2z1_plant.slx`), URDF fetch/compose, `b2z1Tree` (rigidBodyTree), arm-mount sweep, stand harness |
 | `tools/hooks/log-action.ps1` | Claude Code hook writing the AI usage record to `docs/ai-usage/action-log.jsonl` |
 
-Robot descriptions will come from [unitreerobotics/unitree_ros](https://github.com/unitreerobotics/unitree_ros) (BSD-3-Clause), credited here once imported.
+## Credits
+
+- Robot descriptions (URDF, meshes, inertials) of the Unitree B2 and Z1: [unitreerobotics/unitree_ros](https://github.com/unitreerobotics/unitree_ros), BSD-3-Clause, commit 9f64f728. Fetched by `tools/plant/fetchUnitreeDescriptions.m`, composed by `tools/plant/composeB2Z1Urdf.m`.
+- Leg armature and joint damping values: Unitree's B2 model in [unitreerobotics/unitree_mujoco](https://github.com/unitreerobotics/unitree_mujoco), commit 1eb6642e.

@@ -1,0 +1,108 @@
+function g = plantGroundTruth(t, q, qd, tau_motor, base, feet, fc, tcp, trunk_contact, com, cup, xs, so, P)
+%PLANTGROUNDTRUTH Build GroundTruthBus from the Simscape measurements.
+%   base = [Q_WB(4); p(3); v_W(3); w_W(3); a_W(3)] of base_link
+%   feet = [p_feet(12); v_feet(12)] (sphere centres, W, FR FL RR RL)
+%   fc   = foot contact forces [3x4] flattened, W
+%   tcp  = [Q_WG(4); p(3); v_W(3); w_W(3)] of gripperStator
+%   com  = whole-robot CoM, W
+%   cup  = [Q_WC(4); p(3); v_W(3); w_W(3); a_W(3)] of the cup frame
+%   xs   = slosh state [psi(2); s(2)], so = plantSlosh output [f_C; psi_eq; rise]
+%#codegen
+g = P.gt0;
+g.t = t;
+g.valid = true;
+
+R = quatToR(base(1:4));
+s = g.state;
+s.t = t;
+s.valid = true;
+s.source = StateSourceType.GT;
+s.p_WB = base(5:7);
+s.q_WB = base(1:4);
+s.v_WB = base(8:10);
+s.w_B = R' * base(11:13);
+s.a_WB = base(14:16);
+s.q = q(1:18);
+s.qd = qd(1:18);
+s.gripper_q = -q(19);
+s.p_feet = reshape(feet(1:12), 3, 4);
+s.v_feet = reshape(feet(13:24), 3, 4);
+F = reshape(fc, 3, 4);
+s.contact = (F(3, :) > 1)';
+s.contact_prob = double(s.contact);
+Rg = quatToR(tcp(1:4));
+r = Rg * P.tcp_offset;
+s.p_tcp = tcp(5:7) + r;
+s.q_tcp = tcp(1:4);
+w = tcp(11:13);
+s.twist_tcp = [tcp(8:10) + cross(w, r); w];
+s.held_object = ObjectId.NONE;
+s.com_W = com;
+g.state = s;
+
+Rc = quatToR(cup(1:4));
+fW = cup(14:16) - [0; 0; -P.g];                  % specific force, W
+g.cup.t = t;
+g.cup.valid = true;
+g.cup.active = P.cup.held;
+g.cup.p_cup = cup(5:7);
+g.cup.q_cup = cup(1:4);
+g.cup.f_spec_cup = fW;
+g.cup.waiter_err = atan2(norm(cross(Rc(:, 3), fW)), dot(Rc(:, 3), fW));
+g.cup.slosh_ang = xs(1:2);
+g.cup.slosh_rate = xs(3:4) - Rc(:, 1:2)' * cup(11:13);   % psi_dot = s - Omega
+g.cup.wall_rise_est = so(6);
+g.cup.spill_margin_est = 1 - so(6) / P.cup.freeboard;
+
+g.f_contact = F;
+vxy = s.v_feet(1:2, :);
+g.foot_slip = (sqrt(sum(vxy .^ 2, 1)) .* double(s.contact'))';
+g.nonfoot_contact = trunk_contact > 0.5 || trunkInTerrain(base(5:7), R, P);
+g.arm_contact = false;
+g.swing_collision_count = int32(0);
+g.tau_applied = tau_motor(1:18);
+g.terrain_h_feet = terrainHeight(s.p_feet, P.env);
+g.q_obj = repmat([1; 0; 0; 0], 1, 3);
+end
+
+function h = terrainHeight(pf, E)
+% Highest brick top under each foot (xy inside the brick footprint).
+h = zeros(4, 1);
+for f = 1:4
+    best = -inf;
+    for b = 1:numel(E.top)
+        if pf(1, f) >= E.x0(b) && pf(1, f) <= E.x1(b) && pf(2, f) >= E.y0(b) && pf(2, f) <= E.y1(b)
+            best = max(best, E.top(b));
+        end
+    end
+    if isinf(best), best = 0; end
+    h(f) = best;
+end
+end
+
+function hit = trunkInTerrain(p, R, P)
+% Kinematic non-foot contact: a corner of the trunk collision box inside a
+% terrain brick (the plant only has physical trunk contact with the floor).
+hit = false;
+h = P.trunk_box / 2;
+E = P.env;
+for i = [-1 1]
+    for j = [-1 1]
+        for k = [-1 1]
+            c = p + R * [i * h(1); j * h(2); k * h(3)];
+            for b = 1:numel(E.top)
+                if c(1) >= E.x0(b) && c(1) <= E.x1(b) && c(2) >= E.y0(b) && c(2) <= E.y1(b) && c(3) <= E.top(b)
+                    hit = true;
+                end
+            end
+        end
+    end
+end
+end
+
+function R = quatToR(qt)
+w = qt(1); x = qt(2); y = qt(3); z = qt(4);
+R = [1 - 2*(y*y + z*z), 2*(x*y - w*z), 2*(x*z + w*y);
+     2*(x*y + w*z), 1 - 2*(x*x + z*z), 2*(y*z - w*x);
+     2*(x*z - w*y), 2*(y*z + w*x), 1 - 2*(x*x + y*y)];
+end

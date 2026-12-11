@@ -16,8 +16,9 @@ qIdent = [1; 0; 0; 0];
 switch busName
     case 'ActuatorCmdBus'
         s.q_des = qStand;
-        s.kp = 100 * ones(18, 1);
-        s.kd = 2 * ones(18, 1);
+        % Gains of standCmd.m, so the real plant stands on the control stub.
+        s.kp = [300 * ones(12, 1); 60 * ones(6, 1)];
+        s.kd = [8 * ones(12, 1); 2 * ones(6, 1)];
     case 'SensorBus'
         s.imu_acc = [0; 0; p.g];
         s.q = qStand;

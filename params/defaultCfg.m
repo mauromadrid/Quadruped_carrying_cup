@@ -22,6 +22,8 @@ cfg.controller  = 'STUB';
 
 cfg.noise    = false;      % sensor noise (set R)
 cfg.env      = 'FLAT';     % FLAT | S17 | S20 | MISSION
+cfg.cupHeld  = false;      % cup with water in the gripper (plant SIM)
+cfg.plantMode = 'Accelerator';   % compiled plant, about 4x faster (first build 5 min); 'Normal' to see the 3-D animation
 cfg.seed     = 0;
 cfg.stopTime = 1;          % s
 end

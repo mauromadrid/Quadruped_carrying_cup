@@ -10,6 +10,9 @@ params.g = 9.81;                               % m/s^2, gravity magnitude (W z u
 params.robot.q_stand = [repmat([0 0.8 -1.5], 1, 4), zeros(1, 6)]';  % PLACEHOLDER rad, legs + arm
 params.robot.base_height_stand = 0.55;         % PLACEHOLDER m, nominal standing height
 params.robot.T_gripper_tcp = eye(4);           % PLACEHOLDER
+params.robot.tcp_offset = [0.13 0 0];          % m, TCP in gripperStator frame, between the jaws (to check vs CAD)
+params.robot.arm_mount_xyz = [0.05 0 0.088];   % m, on the trunk top plate, behind the B2 lidar tower (x 0.27 to 0.42 in the mesh)
+params.robot.urdf = 'b2z1.urdf';               % robot/b2z1.urdf, from tools/plant/composeB2Z1Urdf.m
 
 % Cup (requirements 1.4)
 params.cup.inner_diameter = 0.08;              % m
@@ -32,6 +35,16 @@ params.levels.waiter_max = struct('must', deg2rad(15), 'should', deg2rad(8));   
 % Environments (requirements 1.1): slope of the stair flight, rad
 params.env.names = {'FLAT', 'S17', 'S20', 'MISSION'};
 params.env.slope = [0, atan(0.17/0.28), atan(0.20/0.22), 0];
+% Stair flights (requirements 1.1): straight flight along +x of W, first
+% riser at x_first, landings top and bottom; per-riser perturbations come
+% from ScenarioBus.riser_dh / tread_dd (set R).
+params.env.riser = [0, 0.17, 0.20, 0.17];      % m, nominal riser per env
+params.env.tread = [0, 0.28, 0.22, 0.28];      % m, nominal tread per env
+params.env.n_risers = [0, 6, 6, 6];
+params.env.width = 1.2;                        % m
+params.env.landing = 1.5;                      % m, top landing depth
+params.env.x_first = 1.0;                      % m, first riser from the W origin (PLACEHOLDER for MISSION)
+params.env.floor_size = [20 20 0.2];           % m, floor slab, top at z = 0
 
 % Mission plan: the NOMINAL course as Mission knows it (IFACE 1.1). Mission
 % never reads ScenarioBus; randomised stairs, pedestal pose and ball

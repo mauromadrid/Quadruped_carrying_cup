@@ -1,0 +1,6 @@
+function P = plantWithRun(P, RT)
+%PLANTWITHRUN Plant parameters P with the per-run values RT (plantRun.m).
+%#codegen
+P.env = RT.env;
+P.cup.held = RT.held > 0.5;
+end

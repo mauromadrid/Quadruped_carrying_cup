@@ -29,6 +29,22 @@ classdef tSmokeTop < matlab.unittest.TestCase
             tc.verifyTrue(r.success, 'Stub robot should stand without falling');
         end
 
+        function topStandsOnRealPlant(tc)
+            % Simscape plant in the top model, joint PD from the control stub.
+            cfg = defaultCfg();
+            cfg.plant = 'SIM';
+            cfg.stopTime = 2;
+            out = sim(makeSimInput(cfg));
+            tc.assertEmpty(out.ErrorMessage);
+            run = metrics.loadRun(out);
+            r = metrics.runOutcome(run);
+            tc.verifyTrue(r.success, 'Robot should stand without falling');
+            ti = out.SimulationMetadata.TimingInfo;
+            rtf = cfg.stopTime / ti.ExecutionElapsedWallTime;
+            fprintf('tSmokeTop: top model with real plant, real-time factor %.2f\n', rtf);
+            tc.verifyGreaterThanOrEqual(rtf, 0.2);
+        end
+
         function everyVariantChoiceCompiles(tc)
             % Each non-default choice must at least compile (placeholders included).
             S = portSpec();

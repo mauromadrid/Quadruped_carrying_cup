@@ -17,6 +17,9 @@ for k = 1:ds.numElements
     el = ds.getElement(k);
     name = el.Name;
     [s, t] = convertNode(el.Values);
+    if ~isstruct(s)              % plain signal, e.g. plant_mass
+        s = struct('value', s);
+    end
     s.t = t;
     run.(name) = s;
 end

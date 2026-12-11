@@ -13,5 +13,11 @@ in = Simulink.SimulationInput(model);
 for k = 1:size(map, 1)
     in = in.setBlockParameter([model '/' map{k, 1}], 'LabelModeActiveChoice', cfg.(map{k, 2}));
 end
+if strcmp(cfg.plant, 'SIM')
+    blk = [model '/Plant/SIM'];
+    in = in.setBlockParameter(blk, 'SimulationMode', cfg.plantMode);
+    in = in.setBlockParameter(blk, 'ParameterArgumentValues', struct('RT', 'PLANT_RT'));
+    in = in.setVariable('PLANT_RT', plantRun(cfg.env, cfg.cupHeld), 'Workspace', model);
+end
 in = in.setModelParameter('StopTime', num2str(cfg.stopTime));
 end

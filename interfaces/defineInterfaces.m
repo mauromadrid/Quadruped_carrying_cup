@@ -413,4 +413,14 @@ set_param(cs, 'SignalInfNanChecking', 'warning');
 set_param(cs, 'MultiTaskRateTransMsg', 'error');
 set_param(cs, 'SingleTaskRateTransMsg', 'error');
 set_param(cs, 'ModelReferenceNumInstancesAllowed', 'Multi');
+% The Simscape component (needed by the Simscape Multibody plant) only
+% appears in a config set once a model holds a Simscape block: take it from
+% a scratch model.
+tmp = 'b2z1_cfg_scratch';
+if bdIsLoaded(tmp), close_system(tmp, 0); end
+new_system(tmp);
+add_block('sm_lib/Frames and Transforms/World Frame', [tmp '/W']);
+attachComponent(cs, copy(getComponent(getActiveConfigSet(tmp), 'Simscape')));
+close_system(tmp, 0);
+set_param(cs, 'SimscapeLogType', 'none');   % not supported in referenced models
 end
