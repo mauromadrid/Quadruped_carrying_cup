@@ -131,6 +131,25 @@ classdef tPlantModel < matlab.unittest.TestCase
             tc.verifyTrue(failed, 'ScenarioBus and RT disagreed but the run continued');
         end
 
+        function stopsAtFirstFall(tc)
+            % No joint stiffness: the robot collapses. The run must end at
+            % the fall time metrics.runOutcome reports, and run on if disabled.
+            h = 'b2z1_plant_harness';
+            cmd = standCmd();
+            cmd.kp(:) = 0; cmd.tau_ff(:) = 0;
+            in = Simulink.SimulationInput(h).setModelParameter('StopTime', '3') ...
+                .setVariable('CMD', cmd, 'Workspace', h);
+            o = sim(in);
+            run = metrics.loadRun(o);
+            r = metrics.runOutcome(run);
+            tc.verifyTrue(r.fall);
+            tc.verifyEqual(run.gt.t(end), r.fallTime, 'AbsTol', 2e-3);
+            tc.verifyLessThan(run.gt.t(end), 3);
+            o = sim(in.setVariable('PLANT_RT', plantRun('FLAT', false, false), 'Workspace', h) ...
+                .setModelParameter('StopTime', num2str(r.fallTime + 0.05)));
+            tc.verifyGreaterThan(o.logsout.get('gt').Values.t.Data(end), r.fallTime + 0.04);
+        end
+
         function nfr01LimitsFromUrdf(tc)
             names = [b2z1JointMap(), {'jointGripper'}];
             for k = 1:numel(names)

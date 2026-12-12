@@ -10,7 +10,7 @@ arguments
 end
 root = fileparts(mfilename('fullpath'));
 addpath(root);   % +metrics package and top-level scripts
-dirs = {'interfaces', 'params', 'tools/build', 'tools/plant', 'robot'};
+dirs = {'interfaces', 'params', 'tools/build', 'tools/plant', 'tools/control', 'tools/planning', 'tools/mission', 'tools/perception', 'robot'};
 for k = 1:numel(dirs)
     addpath(fullfile(root, dirs{k}));
 end

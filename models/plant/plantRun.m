@@ -1,4 +1,4 @@
-function RT = plantRun(scn, held)
+function RT = plantRun(scn, held, stopOnFall)
 %PLANTRUN Per-run values of the plant, from the run's ScenarioBus values.
 %   RT = plantRun(scn, held) is passed to b2z1_plant as its model argument
 %   RT, so a run can change terrain, friction, payload, start pose or cup
@@ -10,6 +10,7 @@ function RT = plantRun(scn, held)
 arguments
     scn = 'FLAT'
     held (1,1) logical = false
+    stopOnFall (1,1) logical = true   % end the run at the first fall (metrics.fallFlags)
 end
 if ~isstruct(scn)
     cfg = defaultCfg();
@@ -32,4 +33,8 @@ RT.cup_mass = P.cup.mass * scn.payload_scale * RT.held;
 RT.cup_com = P.cup.com' * RT.held;
 RT.cup_moi = P.cup.moi * scn.payload_scale * RT.held;
 RT.scn_key = scenarioKey(scn);
+RT.stop_on_fall = double(stopOnFall);
+RT.slope = p.env.slope(scn.env);
+RT.fall_lim = [p.fall.max_roll, p.fall.max_pitch_from_slope, ...
+    p.fall.min_height_ratio * p.robot.base_height_stand];
 end

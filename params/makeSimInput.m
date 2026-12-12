@@ -21,7 +21,7 @@ if strcmp(cfg.plant, 'SIM')
     blk = [model '/Plant/SIM'];
     in = in.setBlockParameter(blk, 'SimulationMode', cfg.plantMode);
     in = in.setBlockParameter(blk, 'ParameterArgumentValues', struct('RT', 'PLANT_RT'));
-    in = in.setVariable('PLANT_RT', plantRun(scn, cfg.cupHeld), 'Workspace', model);
+    in = in.setVariable('PLANT_RT', plantRun(scn, cfg.cupHeld, cfg.stopOnFall), 'Workspace', model);
 end
 in = in.setModelParameter('StopTime', num2str(cfg.stopTime));
 end

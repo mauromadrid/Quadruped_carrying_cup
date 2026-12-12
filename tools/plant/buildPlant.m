@@ -114,6 +114,14 @@ connect(m, 'start_tf', 'L1', 'World', 'R1');
 connect(m, 'base_joint', 'L1', 'start_tf', 'R1');
 connect(m, 'base_joint', 'R1', 'base_link', 'L1');
 set_param([m '/MechanismConfiguration'], 'UniformGravity', 'Constant', 'GravityVector', '[0 0 -P.g]');
+% Fixed-step local solver for the physical network: the 1 kHz command changes
+% every millisecond, which makes a global variable-step solver restart with
+% tiny steps (walking ran 14x more steps than standing).
+if P.local_solver
+    set_param([m sprintf('/Solver\nConfiguration')], 'UseLocalSolver', 'on', ...
+        'LocalSolverChoice', 'NE_BACKWARD_EULER_ADVANCER', 'LocalSolverSampleTime', num2str(P.local_ts), ...
+        'DoFixedCost', 'on', 'MaxNonlinIter', '3');
+end
 
 % Simulink side: tau in, q / qd out
 add_block('simulink/Sources/In1', [m '/tau'], 'Position', [-900 600 -870 614]);
@@ -338,9 +346,13 @@ add_line(mdl, 'ScenarioCheck/1', 'scenario_matches_RT/1');
 add_block('simulink/Sinks/Terminator', [mdl '/term_faults'], 'Position', [140 180 160 194]);
 add_line(mdl, 'faults/1', 'term_faults/1');
 
+% With the local solver the mechanics is discrete (P.local_ts): the joint PD
+% runs at that rate too, like a motor driver loop.
+actTs = '-1';
+if P.local_solver, actTs = num2str(P.local_ts); end
 mf(mdl, 'Actuation', [240 40 340 160], ...
     {'function [tau_net, tau_motor] = fcn(u, q, qd)', ...
-     '[tau_net, tau_motor] = plantActuation(u, q, qd, P);'}, {}, '-1');
+     '[tau_net, tau_motor] = plantActuation(u, q, qd, P);'}, {}, actTs);
 % The PD runs continuously inside the plant; the 1 kHz command is held.
 % A discrete block unpacks it to a vector (root inports of a referenced
 % model must not feed continuous blocks directly).
@@ -349,7 +361,19 @@ mf(mdl, 'cmd_hold', [120 30 200 90], ...
      'u = [cmd.tau_ff; cmd.q_des; cmd.qd_des; cmd.kp; cmd.kd; cmd.gripper_cmd; cmd.gripper_force_max; double(cmd.damping_mode)];'}, ...
     {}, 'TS_CTRL', false);
 add_line(mdl, 'cmd/1', 'cmd_hold/1');
-add_line(mdl, 'cmd_hold/1', 'Actuation/1');
+% Actuator command latency: one control step (interface contracts 2.1). It
+% also breaks the algebraic loop controller -> plant -> state -> controller.
+add_block('simulink/Discrete/Unit Delay', [mdl '/cmd_delay'], 'Position', [210 45 240 75], ...
+    'SampleTime', 'TS_CTRL', 'InitialCondition', '0');
+add_line(mdl, 'cmd_hold/1', 'cmd_delay/1');
+if P.local_solver && P.local_ts < 1e-3
+    add_block('simulink/Signal Attributes/Rate Transition', [mdl '/rt_cmd'], 'Position', [250 45 270 75], ...
+        'OutPortSampleTime', num2str(P.local_ts));
+    add_line(mdl, 'cmd_delay/1', 'rt_cmd/1');
+    add_line(mdl, 'rt_cmd/1', 'Actuation/1');
+else
+    add_line(mdl, 'cmd_delay/1', 'Actuation/1');
+end
 add_line(mdl, 'Actuation/1', 'Mechanics/1');
 mo = mechOutIdx([mdl '/Mechanics']);
 add_line(mdl, sprintf('Mechanics/%d', mo.q), 'Actuation/2');
@@ -375,29 +399,59 @@ mf(mdl, 'GroundTruth', [800 300 960 560], ...
      'g = plantGroundTruth(t, q, qd, tau_motor, base, feet, fc, tcp, trunk_hit, com, cup, xs, so, plantWithRun(P, RT));'}, ...
     {'g', 'Bus: GroundTruthBus'}, 'TS_CTRL');
 add_line(mdl, 'clock/1', 'Sensors/1');
-add_line(mdl, sprintf('Mechanics/%d', mo.q), 'Sensors/2');
-add_line(mdl, sprintf('Mechanics/%d', mo.qd), 'Sensors/3');
-add_line(mdl, 'Actuation/2', 'Sensors/4');
-add_line(mdl, sprintf('Mechanics/%d', mo.imu), 'Sensors/5');
-add_line(mdl, sprintf('Mechanics/%d', mo.fc), 'Sensors/6');
-add_line(mdl, sprintf('Mechanics/%d', mo.cup), 'Sensors/7');
+add_line(mdl, slowPort(mdl, 'Mechanics', mo.q, P), 'Sensors/2');
+add_line(mdl, slowPort(mdl, 'Mechanics', mo.qd, P), 'Sensors/3');
+add_line(mdl, slowPort(mdl, 'Actuation', 2, P), 'Sensors/4');
+add_line(mdl, slowPort(mdl, 'Mechanics', mo.imu, P), 'Sensors/5');
+add_line(mdl, slowPort(mdl, 'Mechanics', mo.fc, P), 'Sensors/6');
+add_line(mdl, slowPort(mdl, 'Mechanics', mo.cup, P), 'Sensors/7');
 add_line(mdl, 'clock/1', 'GroundTruth/1');
 src = {'q', 'qd', '', 'base', 'feet', 'fc', 'tcp', 'trunk_hit', 'com', 'cup'};
 for i = 1:numel(src)
     if isempty(src{i})
-        add_line(mdl, 'Actuation/2', 'GroundTruth/4');
+        add_line(mdl, slowPort(mdl, 'Actuation', 2, P), 'GroundTruth/4');
     else
-        add_line(mdl, sprintf('Mechanics/%d', mo.(src{i})), sprintf('GroundTruth/%d', i + 1));
+        add_line(mdl, slowPort(mdl, 'Mechanics', mo.(src{i}), P), sprintf('GroundTruth/%d', i + 1));
     end
 end
-add_line(mdl, 'slosh_x/1', 'GroundTruth/12');
-add_line(mdl, 'Slosh/2', 'GroundTruth/13');
+add_line(mdl, slowPort(mdl, 'slosh_x', 1, P), 'GroundTruth/12');
+add_line(mdl, slowPort(mdl, 'Slosh', 2, P), 'GroundTruth/13');
+% Stop at the first fall (same test as metrics.runOutcome): a fallen robot
+% grinding on the floor simulates about 35 times slower.
+mf(mdl, 'FallCheck', [1000 620 1100 660], ...
+    {'function stop = fcn(g)', ...
+     'f = metrics.fallFlags(g.state.q_WB'', g.state.p_WB(3), mean(g.terrain_h_feet), g.nonfoot_contact, RT.slope, RT.fall_lim);', ...
+     'stop = RT.stop_on_fall > 0.5 && any(f);'}, {}, 'TS_CTRL', false);
+ch = sfroot().find('-isa', 'Stateflow.EMChart', 'Path', [mdl '/FallCheck']);
+gi = ch.find('-isa', 'Stateflow.Data', 'Name', 'g');
+gi.DataType = 'Bus: GroundTruthBus';
+add_line(mdl, 'GroundTruth/1', 'FallCheck/1');
+add_block('simulink/Sinks/Stop Simulation', [mdl '/stop_on_fall'], 'Position', [1130 625 1160 655]);
+add_line(mdl, 'FallCheck/1', 'stop_on_fall/1');
 add_block('simulink/Sinks/Terminator', [mdl '/term_mass'], 'Position', [700 600 720 614]);
 lm = add_line(mdl, sprintf('Mechanics/%d', mo.mass), 'term_mass/1');
 set_param(lm, 'Name', 'plant_mass');   % logged for the NFR-02 mass check
 ph = get_param([mdl '/Mechanics'], 'PortHandles');
 set_param(ph.Outport(mo.mass), 'DataLogging', 'on', 'DataLoggingNameMode', 'Custom', ...
     'DataLoggingName', 'plant_mass', 'DataLoggingDecimateData', 'on', 'DataLoggingDecimation', '1000');
+
+% Lidars at 10 Hz, ray cast against the terrain and the robot itself
+% (plantLidarFrames). Frame latency (one frame + 20 ms, contract 2.1) is
+% not modelled yet.
+add_block('simulink/Signal Attributes/Rate Transition', [mdl '/rt_lidar'], ...
+    'Position', [1000 640 1030 665], 'OutPortSampleTime', 'TS_MAP');
+add_line(mdl, 'GroundTruth/1', 'rt_lidar/1');
+mf(mdl, 'Lidar', [1060 620 1160 700], ...
+    {'function [lf, lr] = fcn(g)', ...
+     'persistent fr', ...
+     'if isempty(fr), fr = 0; end', ...
+     '[lf, lr] = plantLidarFrames(g, fr, plantWithRun(P, RT));', ...
+     'fr = fr + 1;'}, {}, 'TS_MAP');
+ch = sfroot().find('-isa', 'Stateflow.EMChart', 'Path', [mdl '/Lidar']);
+set(ch.find('-isa', 'Stateflow.Data', 'Name', 'g'), 'DataType', 'Bus: GroundTruthBus');
+set(ch.find('-isa', 'Stateflow.Data', 'Name', 'lf'), 'DataType', 'Bus: LidarFrameBus');
+set(ch.find('-isa', 'Stateflow.Data', 'Name', 'lr'), 'DataType', 'Bus: LidarFrameBus');
+add_line(mdl, 'rt_lidar/1', 'Lidar/1');
 
 code = sprintf('P = plantParams();\nRT = plantRun();\n');
 y = 40;
@@ -409,6 +463,8 @@ for i = 1:numel(slot.out)
     switch sig
         case 'sensors', add_line(mdl, 'Sensors/1', [sig '/1']);
         case 'gt', add_line(mdl, 'GroundTruth/1', [sig '/1']);
+        case 'lidar_f', add_line(mdl, 'Lidar/1', [sig '/1']);
+        case 'lidar_r', add_line(mdl, 'Lidar/2', [sig '/1']);
         otherwise
             c = [mdl '/const_' sig];
             add_block('simulink/Sources/Constant', c, 'Position', [1050 y 1130 y + 20]);
@@ -451,7 +507,7 @@ if withP
     p.Scope = 'Parameter';
     p.Tunable = false;
 end
-if contains(ch.Script, 'RT)')
+if ~isempty(regexp(ch.Script, '\<RT\>', 'once'))
     r = Stateflow.Data(ch);          % per-run values, tunable (model argument)
     r.Name = 'RT';
     r.Scope = 'Parameter';
@@ -464,6 +520,21 @@ if ~strcmp(ts, '-1')
     ch.ChartUpdate = 'DISCRETE';
     ch.SampleTime = ts;
 end
+end
+
+function s = slowPort(mdl, blk, k, P)
+% Output k of blk as seen by a TS_CTRL block: through a Rate Transition when
+% the mechanics runs on a faster local solver.
+s = sprintf('%s/%d', blk, k);
+if ~P.local_solver || P.local_ts >= 1e-3
+    return
+end
+rt = sprintf('rt_%s_%d', blk, k);
+if isempty(find_system(mdl, 'SearchDepth', 1, 'Name', rt))
+    add_block('simulink/Signal Attributes/Rate Transition', [mdl '/' rt], 'OutPortSampleTime', 'TS_CTRL');
+    add_line(mdl, s, [rt '/1']);
+end
+s = [rt '/1'];
 end
 
 function r = sigRow(S, sig)

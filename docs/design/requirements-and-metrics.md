@@ -39,7 +39,7 @@ Water: first-mode equivalent pendulum (cylindrical tank). For this geometry the 
 
 | ID | Requirement | Metric | Must | Should | Method |
 |---|---|---|---|---|---|
-| SCN-01 | The robot scans its full surroundings from a standing pose | Coverage: observed 5 cm ground cells / ground-truth cells in the ring 0.5 to 5 m (cells hidden by *environment* obstacles from body centre are excluded; cells hidden by the robot's *own* body and arm count against us) | >= 95 % | >= 98 % | SIM (ENV-FLAT), MC |
+| SCN-01 | The robot scans its full surroundings from a standing pose | Coverage: observed 5 cm ground cells / ground-truth cells in the ring 0.5 to 4 m (changed from 5 m on 2026-12-12, see decision log; cells hidden by *environment* obstacles from body centre are excluded; cells hidden by the robot's *own* body and arm count against us) | >= 95 % | >= 98 % | SIM (ENV-FLAT), MC |
 | SCN-02 | Near-field coverage for footholds | Same metric, ring from robot footprint + 0.1 m to 0.5 m | >= 80 % | >= 90 % | SIM, MC |
 | SCN-03 | Scan is fast | Time from scan start to map ready | <= 10 s | <= 5 s | SIM |
 | SCN-04 | Elevation map is accurate | RMSE of map height vs ground truth, treads of ENV-S17, within 3 m | <= 3 cm | <= 1.5 cm | SIM, MC |

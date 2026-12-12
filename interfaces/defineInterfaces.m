@@ -413,6 +413,10 @@ set_param(cs, 'SignalInfNanChecking', 'warning');
 set_param(cs, 'MultiTaskRateTransMsg', 'error');
 set_param(cs, 'SingleTaskRateTransMsg', 'error');
 set_param(cs, 'ModelReferenceNumInstancesAllowed', 'Multi');
+% Each referenced model gets per-port output functions, so a port without
+% direct feedthrough (the plant's delayed cmd input) does not close an
+% artificial algebraic loop through the controller.
+set_param(cs, 'ModelReferenceMinAlgLoopOccurrences', 'on');
 % The Simscape component (needed by the Simscape Multibody plant) only
 % appears in a config set once a model holds a Simscape block: take it from
 % a scratch model.

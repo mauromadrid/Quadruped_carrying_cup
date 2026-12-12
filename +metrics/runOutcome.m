@@ -28,7 +28,6 @@ t = gt.t(:);
 st = gt.state;
 
 % --- fall
-rpy = quatToRpy(st.q_WB);
 slope = opts.Slope;
 if isempty(slope)
     slope = 0;
@@ -39,16 +38,12 @@ if isempty(slope)
         end
     end
 end
-pitchExcess = max(abs(rpy(:, 2)) - abs(slope), 0);
 terrain = mean(gt.terrain_h_feet, 2);
-height = st.p_WB(:, 3) - terrain;
 hMin = params.fall.min_height_ratio * params.robot.base_height_stand;
 
 causes = {'nonfoot_contact', 'roll', 'pitch', 'height'};
-flags = [logical(gt.nonfoot_contact(:)), ...
-         abs(rpy(:, 1)) > params.fall.max_roll, ...
-         pitchExcess > params.fall.max_pitch_from_slope, ...
-         height < hMin];
+flags = metrics.fallFlags(st.q_WB, st.p_WB(:, 3), terrain, gt.nonfoot_contact, slope, ...
+    [params.fall.max_roll, params.fall.max_pitch_from_slope, hMin]);
 anyFall = any(flags, 2);
 r.fall = any(anyFall);
 r.fallTime = NaN;

@@ -52,10 +52,18 @@ P.contact.k = 1e5;                                 % N/m
 P.contact.d = 1e3;                                 % N s/m
 P.contact.w = 1e-4;                                % m, transition region
 P.contact.v_crit = 1e-2;                           % m/s
+P.local_solver = false;                            % fixed-step local solver for the mechanics (buildPlant)
+P.local_ts = 2.5e-4;                               % s, its step (rate transitions to the 1 kHz sensors)
 P.env_n_max = 6;                                   % build-time: stair bricks in the model
 P.env = envGeometry(env, P.env_n_max);             % contact bricks (floor + stairs), W
 
 P.tcp_offset = p.robot.tcp_offset(:);              % m, TCP in gripperStator frame
+% Lidars (plantLidarFrames): mounts, L2 scan model, bus template
+P.arm_mount = p.robot.arm_mount_xyz(:);
+P.lid_f = p.sensors.lid_f;
+P.lid_r = p.sensors.lid_r;
+P.l2 = p.sensors.l2;
+P.tpl.lidar = Simulink.Bus.createMATLABStruct('LidarFrameBus', [], [1 1], Simulink.data.dictionary.open('interfaces.sldd'));
 
 % Cup (requirements 1.4): rigid cup + water on the TCP, axis along the
 % gripperStator z axis; first-mode slosh pendulum (plantSlosh.m).

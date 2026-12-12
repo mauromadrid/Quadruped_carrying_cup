@@ -14,6 +14,16 @@ params.robot.tcp_offset = [0.13 0 0];          % m, TCP in gripperStator frame, 
 params.robot.arm_mount_xyz = [0.05 0 0.088];   % m, on the trunk top plate, behind the B2 lidar tower (x 0.27 to 0.42 in the mesh)
 params.robot.urdf = 'b2z1.urdf';               % robot/b2z1.urdf, from tools/plant/composeB2Z1Urdf.m
 
+% Lidars (decision log 2026-12-06: two hemispherical L2-class lidars on the
+% front and rear faces, tilted down). Sensor frame z = dome axis; the axis
+% points forward (rear: backward) and pitch_down below the horizon.
+params.sensors.lid_f = struct('xyz', [0.43 0 0.05], 'yaw', 0, 'pitch_down', deg2rad(25));
+params.sensors.lid_r = struct('xyz', [-0.41 0 0.05], 'yaw', pi, 'pitch_down', deg2rad(25));
+params.sensors.l2 = struct('fov_pol', deg2rad(96), ...  % dome half-angle from the axis (360 x 96 deg)
+    'n_az', 160, 'n_pol', 40, ...                       % 6400 points per 10 Hz frame (L2: 64 kpts/s)
+    'r_min', 0.05, 'r_max', 30, 'nmax', 8192, ...
+    'sigma', 0.01);                                     % m, range noise (L2 accuracy +-2 cm; sigma assumed)          % blind zone, range, LIDAR_NMAX
+
 % Cup (requirements 1.4)
 params.cup.inner_diameter = 0.08;              % m
 params.cup.height = 0.10;                      % m
