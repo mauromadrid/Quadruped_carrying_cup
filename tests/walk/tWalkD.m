@@ -18,7 +18,7 @@ classdef tWalkD < matlab.unittest.TestCase
         end
 
         function crawlsHalfAMetre(tc)
-            [run, r] = walkRun('CRAWL', 0.5, 8, 'Rebuild', false);
+            [run, r] = walkRun('CRAWL', 0.5, 8);
             tc.verifyFalse(r.fall);
             tc.verifyGreaterThan(run.gt.state.p_WB(end, 1), 0.4);
         end

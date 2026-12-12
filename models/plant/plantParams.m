@@ -39,7 +39,9 @@ P.motor.armature = [0.1 * ones(12, 1); 0.01 * ones(6, 1); 0.001];   % kg m^2 (ar
 P.motor.b_visc = [ones(12, 1); 0.5 * ones(6, 1); 0.1];              % N m s/rad (arm, gripper ASSUMED)
 P.motor.tau_coul = [0.5 * ones(12, 1); 0.3 * ones(6, 1); 0.1];      % N m, ASSUMED Coulomb friction
 P.motor.w_coul = 0.02;                             % rad/s, tanh smoothing of Coulomb friction
-P.motor.use_armature = true;                       % build-time: armature through a rotational network
+P.motor.armature_net = [false(18, 1); true];       % build-time, per joint: armature through a rotational network (2 extra states each; legs off for speed, see decisions.md)
+P.motor.armature_body = true;                      % build-time: joints without the network get a stateless inertia on the follower frame
+P.motor.tau_filter = 0;                            % s, first-order filter on the torque inputs (Simulink-PS); the network version had it implicitly
 
 % Safe stop (ActuatorCmdBus.damping_mode)
 P.kd_safe = [5 * ones(12, 1); 1 * ones(6, 1)];
@@ -52,6 +54,9 @@ P.contact.k = 1e5;                                 % N/m
 P.contact.d = 1e3;                                 % N s/m
 P.contact.w = 1e-4;                                % m, transition region
 P.contact.v_crit = 1e-2;                           % m/s
+P.limit.k = 1e4;                                   % N m/rad, joint hard-stop stiffness (bounds from the URDF)
+P.limit.d = 10;                                    % N m s/rad, hard-stop damping
+P.limit.w = 1e-2;                                  % rad, hard-stop transition region
 P.local_solver = false;                            % fixed-step local solver for the mechanics (buildPlant)
 P.local_ts = 2.5e-4;                               % s, its step (rate transitions to the 1 kHz sensors)
 P.env_n_max = 6;                                   % build-time: stair bricks in the model

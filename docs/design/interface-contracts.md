@@ -70,7 +70,7 @@ Joint signs and zero positions are the URDF's. NFR-02 checks they match between 
 
 | Sample time | Value | Who runs at it |
 |---|---|---|
-| `TS_CTRL` | 0.001 s (1 kHz) | Whole-body QP, decoupled baseline, reference interpolator, state estimator, IMU, encoders, cup IMU |
+| `TS_CTRL` | 0.002 s (500 Hz; 1 kHz until IFACE 1.2, see decision 3) | Whole-body QP, decoupled baseline, reference interpolator, state estimator, IMU, encoders, cup IMU |
 | `TS_MPC` | 0.01 s (100 Hz) | SRBD MPC (fallback 0.02 s if NFR-04 fails) |
 | `TS_PLAN` | 0.02 s (50 Hz) | Planning, RL residual, Mission (Stateflow) |
 | `TS_BALL` | 0.01 s (100 Hz) | Ball detections, ball EKF |

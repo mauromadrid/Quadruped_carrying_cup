@@ -10,7 +10,7 @@ function ddPath = defineInterfaces()
 %   Changing a bus: log it in docs/reference/decisions.md and bump
 %   IFACE_VERSION (minor = field appended at the end, major = rename/remove).
 
-IFACE_VERSION = '1.1';   % 1.1: Mission no longer reads ScenarioBus (decision 2026-12-10)
+IFACE_VERSION = '1.2';   % 1.2: TS_CTRL 1 kHz -> 500 Hz for NFR-05 (decision 2026-12-12); 1.1: Mission no longer reads ScenarioBus (decision 2026-12-10)
 
 here = fileparts(mfilename('fullpath'));
 ddPath = fullfile(here, 'interfaces.sldd');
@@ -81,7 +81,7 @@ C.N_STAIR_MAX = 10;
 C.N_OBJ      = 3;
 C.RL_HIST    = 10;
 C.N_LAUNCH_MAX = 32;   % launcher schedule length (contract section 7)
-C.TS_CTRL    = 0.001;
+C.TS_CTRL    = 0.002;    % 500 Hz since IFACE 1.2 (NFR-05, contract decision 3)
 C.TS_MPC     = 0.01;
 C.TS_PLAN    = 0.02;
 C.TS_BALL    = 0.01;

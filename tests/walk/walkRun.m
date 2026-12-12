@@ -12,21 +12,28 @@ arguments
     opts.Mission (1,:) char = 'STUB'
     opts.Perception (1,:) char = 'STUB'
     opts.Env (1,:) char = 'FLAT'
-    opts.Rebuild (1,1) logical = true
+    opts.Rebuild (1,:) char {mustBeMember(opts.Rebuild, {'auto', 'force', 'off'})} = 'auto'
+    opts.ModelParams (1,:) cell = {}       % extra top-model parameters, name/value pairs
 end
 cfg = defaultCfg();
 cfg.plant = 'SIM'; cfg.controller = 'D'; cfg.planning = 'REAL'; cfg.mission = opts.Mission;
 cfg.stopTime = stopTime;
 cfg.perception = opts.Perception; cfg.env = opts.Env;
-% The owner models read their parameters from *Params.m in the model workspace;
-% a change there is not seen by the up-to-date check, so rebuild them.
-if opts.Rebuild
+% The owner models read their parameters from *Params.m / *Init.m in the model
+% workspace; a change there is not seen by the up-to-date check. 'auto' rebuilds
+% a model only when those files differ from the ones of its last forced build
+% (stamp in work/), 'force' always rebuilds (about 2 min), 'off' never.
+if ~strcmp(opts.Rebuild, 'off')
     mdls = {'control_D', 'planning'};
     if strcmp(opts.Perception, 'REAL'), mdls{end + 1} = 'perception'; end
     if strcmp(opts.Mission, 'REAL'), mdls{end + 1} = 'mission'; end
     for k = 1:numel(mdls)
-        load_system(mdls{k});
-        evalc('slbuild(mdls{k}, ''ModelReferenceSimTarget'', ''UpdateThisModelReferenceTarget'', ''Force'')');
+        [stale, stampFile, txt] = paramsStale(mdls{k});
+        if strcmp(opts.Rebuild, 'force') || stale
+            load_system(mdls{k});
+            evalc('slbuild(mdls{k}, ''ModelReferenceSimTarget'', ''UpdateThisModelReferenceTarget'', ''Force'')');
+            save(stampFile, 'txt');
+        end
     end
 end
 in = makeSimInput(cfg);
@@ -47,7 +54,31 @@ if strcmp(opts.Mission, 'STUB')
     load_system('mission_stub');
     in = in.setVariable('S_mission', m, 'Workspace', 'mission_stub');
 end
+if ~isempty(opts.ModelParams)
+    % The shared config set lives in interfaces.sldd and setModelParameter
+    % does not reach it: change it in memory and discard afterwards.
+    dd = Simulink.data.dictionary.open('interfaces.sldd');
+    e = getEntry(getSection(dd, 'Configurations'), 'b2z1_config');
+    cs = getValue(e);
+    for k = 1:2:numel(opts.ModelParams), set_param(cs, opts.ModelParams{k}, opts.ModelParams{k + 1}); end
+    setValue(e, cs);
+    cleanDD = onCleanup(@() discardChanges(dd));
+end
 o = sim(in);
 run = metrics.loadRun(o);
 r = metrics.runOutcome(run);
+end
+
+function [stale, stampFile, txt] = paramsStale(mdl)
+% Text of the model's *Params.m and *Init.m against the stamp of its last build.
+d = fileparts(which([mdl '.slx']));
+f = [dir(fullfile(d, '*Params.m')); dir(fullfile(d, '*Init.m'))];
+txt = '';
+for k = 1:numel(f), txt = [txt, fileread(fullfile(f(k).folder, f(k).name))]; end %#ok<AGROW>
+stampFile = fullfile(projectRoot(), 'work', ['paramsStamp_' mdl '.mat']);
+stale = true;
+if isfile(stampFile)
+    s = load(stampFile, 'txt');
+    stale = ~strcmp(s.txt, txt);
+end
 end

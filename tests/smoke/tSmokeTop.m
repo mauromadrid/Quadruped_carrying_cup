@@ -19,8 +19,12 @@ classdef tSmokeTop < matlab.unittest.TestCase
 
             run = metrics.loadRun(out);
             tc.verifyEqual(run.gt.t(end), 0.5, 'AbsTol', 1e-9);
-            tc.verifyEqual(numel(run.gt.t), 501);            % 1 kHz
-            tc.verifyEqual(numel(run.est.t), 101);           % 200 Hz (decimated)
+            dd = Simulink.data.dictionary.open('interfaces.sldd');
+            ts = getValue(getEntry(getSection(dd, 'Design Data'), 'TS_CTRL'));
+            if isa(ts, 'Simulink.Parameter'), ts = ts.Value; end
+            n = round(0.5 / ts);
+            tc.verifyEqual(numel(run.gt.t), n + 1);          % TS_CTRL
+            tc.verifyEqual(numel(run.est.t), floor(n / 5) + 1); % TS_CTRL decimated by 5 (portSpec)
             tc.verifyEqual(numel(run.mission.t), 26);        % 50 Hz
             tc.verifyTrue(all(run.est.valid));
             tc.verifyTrue(allFinite(run), 'NaN or Inf on a logged bus');

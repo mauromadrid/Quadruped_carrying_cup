@@ -137,6 +137,14 @@ add_line(m, 'qd_mux/1', 'qd/1');
 
 for k = 1:nJ
     j = [m '/' names{k}];
+    % Hard stops (bounds from the URDF import): the import default 1e4 N m/deg
+    % with 10 N m s/deg made the stops a 17 us pole on the light arm links,
+    % which stalled the solver whenever the folded arm went limp on them.
+    for side = {'Lower', 'Upper'}
+        set_param(j, [side{1} 'LimitStiffness'], 'P.limit.k', [side{1} 'LimitStiffnessUnits'], 'N*m/rad', ...
+            [side{1} 'LimitDamping'], 'P.limit.d', [side{1} 'LimitDampingUnits'], 'N*m/(rad/s)', ...
+            [side{1} 'LimitTransitionRegionWidth'], 'P.limit.w', [side{1} 'LimitTransitionRegionWidthUnits'], 'rad');
+    end
     set_param(j, 'TorqueActuationMode', 'InputTorque', 'SensePosition', 'on', 'SenseVelocity', 'on', ...
         'PositionTargetSpecify', 'on', 'PositionTargetValue', sprintf('P.q0(%d)', k), ...
         'PositionTargetPriority', 'High');
@@ -146,6 +154,10 @@ for k = 1:nJ
     % torque: Simulink -> PS (+ armature network torque)
     sps = [m '/' tag '_tau'];
     add_block('nesl_utility/Simulink-PS Converter', sps, 'Position', [x - 160 y + 60 x - 140 y + 80], 'Unit', 'N*m');
+    if ~P.motor.armature_net(k) && P.motor.tau_filter > 0
+        set_param(sps, 'FilteringAndDerivatives', 'filter', 'SimscapeFilterOrder', '1', ...
+            'InputFilterTimeConstant', num2str(P.motor.tau_filter));
+    end
     add_line(m, sprintf('tau_dmx/%d', k), [tag '_tau/1']);
     % sensing: PS -> Simulink
     pq = [m '/' tag '_q']; pw = [m '/' tag '_w'];
@@ -155,7 +167,7 @@ for k = 1:nJ
     connect(m, names{k}, 'R3', [tag '_w'], 'L1');
     add_line(m, [tag '_q/1'], sprintf('q_mux/%d', k));
     add_line(m, [tag '_w/1'], sprintf('qd_mux/%d', k));
-    if P.motor.use_armature
+    if P.motor.armature_net(k)
         % Rotational Multibody Interface + inertia = reflected rotor inertia.
         itf = [m '/' tag '_itf']; add = [m '/' tag '_add'];
         ref = [m '/' tag '_ref']; arm = [m '/' tag '_arm'];
@@ -174,6 +186,16 @@ for k = 1:nJ
         connect(m, [tag '_itf'], 'R2', [tag '_arm'], 'L1');      % R -> armature
     else
         connect(m, [tag '_tau'], 'R1', names{k}, 'L2');
+        if P.motor.armature_body && contains(get_param(j, 'ReferenceBlock'), 'Revolute')
+            % Reflected rotor inertia as a stateless inertia about the joint
+            % axis on the follower frame (no extra states; see decisions.md).
+            arm = [m '/' tag '_arm'];
+            add_block('sm_lib/Body Elements/Inertia', arm, 'Position', [x + 40 y + 140 x + 80 y + 180]);
+            set_param(arm, 'InertiaType', 'Custom', 'Mass', '1e-6', ...
+                'MomentsOfInertia', sprintf('[0 0 P.motor.armature(%d)]', k), 'ProductsOfInertia', '[0 0 0]');
+            ph = get_param(arm, 'PortHandles'); if isempty(ph.RConn), ap = 'L1'; else, ap = 'R1'; end
+            connect(m, names{k}, 'R1', [tag '_arm'], ap);
+        end
     end
 end
 
