@@ -83,10 +83,21 @@ P.cup.zeta = 0.02;                                 % ASSUMED, requirements give 
 P.cup.com = [0; 0; p.cup.height / 2 - 0.03];       % m, cup frame (origin at the grip point), ASSUMED
 P.cup.moi = P.cup.mass * [(3 * P.cup.R^2 + p.cup.height^2) / 12 * [1 1], P.cup.R^2 / 2];   % solid-cylinder approx.
 
+% Fun task: ball (plantBall.m, analytic, TS_CTRL), paddle held in the gripper
+% (mass through the TCP payload, plantRun), body stereo ball detections
+% (plantBallDetect.m, TS_BALL).
+P.ball = p.ball;
+P.paddle = p.paddle;
+P.stereo = p.sensors.stereo;
+P.dt_ctrl = 0.002;                                 % TS_CTRL
+P.dt_ball = 0.01;                                  % TS_BALL
+P.paddle_held = false;                             % per run (plantRun fun.paddle)
+
 P.trunk_box = [0.5 0.28 0.15];                     % m, URDF base_link collision box
 
 % Bus templates used by the sensor and ground-truth blocks
 dd = Simulink.data.dictionary.open('interfaces.sldd');
 P.sensor0 = Simulink.Bus.createMATLABStruct('SensorBus', [], [1 1], dd);
 P.gt0 = Simulink.Bus.createMATLABStruct('GroundTruthBus', [], [1 1], dd);
+P.det0 = Simulink.Bus.createMATLABStruct('BallDetectionBus', [], [1 1], dd);
 end

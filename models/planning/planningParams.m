@@ -1,5 +1,6 @@
 function P = planningParams()
 %PLANNINGPARAMS Parameters of the planning model (gait clock, footholds, body reference).
+%   On stairs the crawl stride is one tread per cycle (planningStep).
 %   Gaits (phase convention: leg i is in stance while mod(tau + off_i, 1) < duty):
 %     TROT  diagonal pairs FR+RL / FL+RR
 %     CRAWL static walk RL -> FL -> RR -> FR, one leg at a time, with a
@@ -24,9 +25,10 @@ P.p_nom(2, :) = P.com_B(2) + halfY * [-1 1 -1 1];
 P.trot.period = 0.5;  P.trot.duty = 0.5;  P.trot.off = [0 0.5 0.5 0];
 P.trot.apex = 0.08;   P.trot.vmax = 0.5;
 P.trot.shift = 0;     P.trot.tau_shift = 0.12;  P.trot.t_start = 0.04;   % same fields as crawl (codegen)
-P.crawl.period = 3.2; P.crawl.duty = 0.9; P.crawl.off = [0 0.5 0.25 0.75];   % 0.32 s swings, 0.48 s on four feet between them to shift the body
+P.crawl.period = 3.2; P.crawl.duty = 0.9; P.crawl.off = [0 0.5 0.25 0.75];   % 0.32 s swings, 0.48 s on four feet between them to shift the body (longer swings fell on the stairs)
 P.crawl.apex = 0.10;  P.crawl.vmax = 0.06;
 P.crawl.shift = 0.8;                          % fraction of the way to the support-triangle centroid
+P.shift_rate = 100;                           % m/s, max speed of the crawl body shift (0.2 tried with accurate swing feet: still fell on S17)
 P.crawl.tau_shift = 0.12;                     % s, low-pass of the body shift (world-frame offset from p_ref)
 P.crawl.t_start = 0.5;                        % s, body shift before the first liftoff
 P.k_goal = 1.0;                               % 1/s, speed per metre to the goal
@@ -36,9 +38,24 @@ P.scan_T = 5;                                 % s, its period
 P.scan_ramp = 0.5;                            % s, fade in/out
 P.yaw_rate_max = 0.4;                         % rad/s
 P.z_rate = 0.15;                              % m/s, stand-up / height change
+P.pitch_rate = 0.5;                           % rad/s, body pitch reference rate on stairs
+P.pitch_gain = 1.0;                           % body pitch = this share of the stair slope (0.75 fell on the first step)
+P.fh_bias = 0.05;                             % m, foothold zone choice biased this far in the direction of travel
+P.stair_reach = 0.6;                          % m, stair stride used from this far before the first riser to past the last
+P.m_nosing = 0.07;                            % m, foothold centre past a nosing (STR-04 >= 4/6 cm + margin)
+P.m_nosing_dn = 0.12;                        % m, nosing margin going down (feet land past the target)
+P.m_riser = 0.07;                             % m, foothold centre short of a riser face (STR-04 >= 2/3 cm + foot radius)
+P.fh_stairs_ref = false;                      % on stairs, foothold position along the flight from the reference body, not the swaying measured one
+P.fh_hold_swing = false;                      % on stairs, hold each swing's foothold from its liftoff (no retarget across a riser)
 P.k_raibert = 0.2;                           % s, velocity-error foothold gain
+P.v_err_max = 0.15;                          % m/s, velocity error used for footholds at most
 P.t_start = 0.04;                             % s, first liftoff delay after a gait change
 P.never = 1e9;                                % liftoff time meaning "no step planned"
+% fun task L1 keep-up (keepUpPlan.m): blade home and strike targets
+A = armTaskParams();
+P.ball = p.ball;
+P.keepup = struct('tcp_home', A.tcp_home, 'offset', A.offset', 'apex', 0.35, 'k_xy', 1.0, ...
+    'tilt_max', deg2rad(20), 'v_max', 2.0, 'reach', 0.12, 't_min', 0.02);
 dd = Simulink.data.dictionary.open('interfaces.sldd');
 P.tpl.gait = Simulink.Bus.createMATLABStruct('GaitScheduleBus', [], [1 1], dd);
 P.tpl.fh = Simulink.Bus.createMATLABStruct('FootholdPlanBus', [], [1 1], dd);

@@ -1,7 +1,7 @@
 function buildPerception()
 %BUILDPERCEPTION Generate models/perception/perception.slx (lidar -> elevation map, G2).
-%   Logic in perceptionStep.m. Runs at TS_MAP; the ball output (TS_BALL) is
-%   a placeholder until the fun task.
+%   Logic in perceptionStep.m (map, stair model) at TS_MAP and ballEkf.m (ball
+%   EKF, fun task) at TS_BALL.
 mdl = 'perception';
 [mdl, ports, file] = newOwnerModel(mdl);
 used = {'lidar_f', 'lidar_r', 'est', 'mission'};
@@ -46,10 +46,24 @@ add_line(mdl, 'Mapper/1', 'map_log/1');
 add_line(mdl, 'Mapper/5', 'map_log/Trigger');
 add_block('simulink/Sinks/Terminator', [mdl '/term_map_log'], 'Position', [900 320 920 334]);
 add_line(mdl, 'map_log/1', 'term_map_log/1');
-add_block('simulink/Signal Attributes/Rate Transition', [mdl '/rt_ball'], ...
-    'Position', [760 220 790 245], 'OutPortSampleTime', 'TS_BALL');
-add_line(mdl, 'Mapper/4', 'rt_ball/1');
-add_line(mdl, 'rt_ball/1', 'ball/1');
+add_block('simulink/Sinks/Terminator', [mdl '/term_ball_map'], 'Position', [760 220 780 234]);
+add_line(mdl, 'Mapper/4', 'term_ball_map/1');
+% ball EKF at TS_BALL (fun task): stereo detections + base pose -> BallStateBus
+add_block('simulink/Sources/Digital Clock', [mdl '/clock_ball'], 'Position', [380 420 420 440], 'SampleTime', 'TS_BALL');
+addMatlabFunction(mdl, 'BallEkf', [500 420 700 520], ...
+    {'function ball = fcn(t, det, est)', ...
+     'persistent s', ...
+     'if isempty(s), s = ballEkfInit(); end', ...
+     '[s, ball] = ballEkf(s, t, det, est, P);'}, ...
+    {'det', 'Bus: BallDetectionBus'; 'est', 'Bus: RobotStateBus'; 'ball', 'Bus: BallStateBus'}, 'TS_BALL', {'P'});
+add_line(mdl, 'clock_ball/1', 'BallEkf/1');
+add_line(mdl, 'ball_det/1', 'BallEkf/2');
+add_block('simulink/Signal Attributes/Rate Transition', [mdl '/rt_est_ball'], ...
+    'Position', [400 470 430 495], 'OutPortSampleTime', 'TS_BALL');
+add_line(mdl, 'est/1', 'rt_est_ball/1');
+add_line(mdl, 'rt_est_ball/1', 'BallEkf/3');
+add_line(mdl, 'BallEkf/1', 'ball/1');
+used{end + 1} = 'ball_det';
 names = fieldnames(ports.in);
 for i = 1:numel(names)
     if ~any(strcmp(names{i}, used))

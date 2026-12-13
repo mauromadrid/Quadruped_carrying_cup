@@ -1,0 +1,11 @@
+function s = ballEkfInit()
+%BALLEKFINIT State of the ball EKF (ballEkf.m).
+%#codegen
+s.x = zeros(6, 1);
+s.P = eye(6);
+s.t_x = -1;            % time of s.x (capture time of the last detection used)
+s.t_meas = -1;         % capture time of the last detection
+s.z_last = zeros(3, 1);
+s.n_meas = 0;          % detections since the last (re)start
+s.n_bounces = 0;
+end

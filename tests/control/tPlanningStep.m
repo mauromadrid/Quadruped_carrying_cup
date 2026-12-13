@@ -5,6 +5,7 @@ classdef tPlanningStep < matlab.unittest.TestCase
         P
         est
         mission
+        stairs
     end
 
     methods (TestClassSetup)
@@ -15,12 +16,14 @@ classdef tPlanningStep < matlab.unittest.TestCase
             e.q_WB = [1; 0; 0; 0];
             e.p_WB = [0; 0; tc.P.h_stand];
             e.p_feet = tc.P.p_nom + [0; 0; tc.P.h_stand];
+            e.p_feet(3, :) = tc.P.r_foot;                % feet on flat ground at z = 0
             tc.est = e;
             m = stubData('MissionCmdBus');
             m.mode = MissionMode.WALK;
             m.goal_pose = [2; 0; tc.P.h_stand; 0];
             m.speed_scale = 1;
             tc.mission = m;
+            tc.stairs = Simulink.Bus.createMATLABStruct('StairModelBus', [], [1 1], dd);
         end
     end
 
@@ -32,8 +35,8 @@ classdef tPlanningStep < matlab.unittest.TestCase
             for k = 1:n
                 t = (k - 1) * tc.P.dt;
                 est = tc.est;                       % the robot tracks the reference perfectly
-                est.p_WB = s.p_ref; est.v_WB = s.v_ref;
-                [g, fh, b, ~, ~, s] = planningStep(s, t, est, m, tc.P);
+                est.p_WB = s.p_ref; est.v_WB = s.v_ref; est.com_W = s.p_ref;
+                [g, fh, b, ~, ~, s] = planningStep(s, t, est, m, tc.stairs, tc.P);
                 log.t(k) = t;
                 log.swing(k, :) = ~g.stance';
                 log.p(k, :) = b.p_now';

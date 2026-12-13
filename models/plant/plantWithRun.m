@@ -3,4 +3,5 @@ function P = plantWithRun(P, RT)
 %#codegen
 P.env = RT.env;
 P.cup.held = RT.held > 0.5;
+P.paddle_held = RT.paddle > 0.5;
 end

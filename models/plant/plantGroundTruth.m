@@ -1,4 +1,4 @@
-function g = plantGroundTruth(t, q, qd, tau_motor, base, feet, fc, tcp, trunk_contact, com, cup, xs, so, P)
+function g = plantGroundTruth(t, q, qd, tau_motor, base, feet, fc, tcp, trunk_contact, com, cup, xs, so, xb, P)
 %PLANTGROUNDTRUTH Build GroundTruthBus from the Simscape measurements.
 %   base = [Q_WB(4); p(3); v_W(3); w_W(3); a_W(3)] of base_link
 %   feet = [p_feet(12); v_feet(12)] (sphere centres, W, FR FL RR RL)
@@ -7,6 +7,7 @@ function g = plantGroundTruth(t, q, qd, tau_motor, base, feet, fc, tcp, trunk_co
 %   com  = whole-robot CoM, W
 %   cup  = [Q_WC(4); p(3); v_W(3); w_W(3); a_W(3)] of the cup frame
 %   xs   = slosh state [psi(2); s(2)], so = plantSlosh output [f_C; psi_eq; rise]
+%   xb   = ball [p(3); v(3); live; last event code] (Ball block, one step old)
 %#codegen
 g = P.gt0;
 g.t = t;
@@ -37,6 +38,9 @@ s.q_tcp = tcp(1:4);
 w = tcp(11:13);
 s.twist_tcp = [tcp(8:10) + cross(w, r); w];
 s.held_object = ObjectId.NONE;
+if P.paddle_held
+    s.held_object = ObjectId.PADDLE;
+end
 s.com_W = com;
 g.state = s;
 
@@ -63,6 +67,14 @@ g.swing_collision_count = int32(0);
 g.tau_applied = tau_motor(1:18);
 g.terrain_h_feet = terrainHeight(s.p_feet, P.env);
 g.q_obj = repmat([1; 0; 0; 0], 1, 3);
+% fun task: ball and paddle (blade centre)
+g.p_ball = xb(1:3);
+g.v_ball = xb(4:6);
+g.ball_event = BallEvent(int32(xb(8)));
+if P.paddle_held
+    g.p_obj(:, 2) = s.p_tcp + Rg * P.paddle.offset(:);
+    g.q_obj(:, 2) = s.q_tcp;
+end
 end
 
 function h = terrainHeight(pf, E)

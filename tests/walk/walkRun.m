@@ -1,5 +1,5 @@
 function [run, r, o] = walkRun(gait, goalX, stopTime, opts)
-%WALKRUN Simulate controller D walking toward [goalX 0] (fixed mission) or the real Mission.
+%WALKRUN Simulate controller D (or W, 'Controller','W') walking toward [goalX 0] (fixed mission) or the real Mission.
 %   [run, r] = walkRun('TROT', 2, 8) uses the real plant, planning REAL,
 %   controller D and the mission stub set to WALK with the given gait.
 %   walkRun(.., 'Mission', 'REAL', 'Perception', 'REAL') runs the Mission chart
@@ -14,17 +14,23 @@ arguments
     opts.Env (1,:) char = 'FLAT'
     opts.Rebuild (1,:) char {mustBeMember(opts.Rebuild, {'auto', 'force', 'off'})} = 'auto'
     opts.ModelParams (1,:) cell = {}       % extra top-model parameters, name/value pairs
+    opts.Start (1,:) double = []           % [x y z yaw] start pose (z = ground under it), default from the scenario
+    opts.GoalYaw (1,1) double = 0          % rad, goal heading (mission stub)
+    opts.Controller (1,:) char {mustBeMember(opts.Controller, {'D', 'W'})} = 'D'
 end
 cfg = defaultCfg();
-cfg.plant = 'SIM'; cfg.controller = 'D'; cfg.planning = 'REAL'; cfg.mission = opts.Mission;
+cfg.plant = 'SIM'; cfg.controller = opts.Controller; cfg.planning = 'REAL'; cfg.mission = opts.Mission;
 cfg.stopTime = stopTime;
 cfg.perception = opts.Perception; cfg.env = opts.Env;
+if ~isempty(opts.Start)
+    cfg.scenario.start_pose = opts.Start(:);
+end
 % The owner models read their parameters from *Params.m / *Init.m in the model
 % workspace; a change there is not seen by the up-to-date check. 'auto' rebuilds
 % a model only when those files differ from the ones of its last forced build
 % (stamp in work/), 'force' always rebuilds (about 2 min), 'off' never.
 if ~strcmp(opts.Rebuild, 'off')
-    mdls = {'control_D', 'planning'};
+    mdls = {['control_' opts.Controller], 'planning'};
     if strcmp(opts.Perception, 'REAL'), mdls{end + 1} = 'perception'; end
     if strcmp(opts.Mission, 'REAL'), mdls{end + 1} = 'mission'; end
     for k = 1:numel(mdls)
@@ -37,7 +43,7 @@ if ~strcmp(opts.Rebuild, 'off')
     end
 end
 in = makeSimInput(cfg);
-in = in.setBlockParameter('b2z1_top/Control/D', 'SimulationMode', 'Accelerator') ...
+in = in.setBlockParameter(['b2z1_top/Control/' opts.Controller], 'SimulationMode', 'Accelerator') ...
        .setBlockParameter('b2z1_top/Planning/REAL', 'SimulationMode', 'Accelerator');
 if strcmp(opts.Perception, 'REAL')
     in = in.setBlockParameter('b2z1_top/Perception/REAL', 'SimulationMode', 'Accelerator');
@@ -49,7 +55,7 @@ if strcmp(opts.Mission, 'STUB')
     m = stubData('MissionCmdBus');
     m.mode = MissionMode.WALK;
     m.gait = GaitType.(gait);
-    m.goal_pose = [goalX; 0; 0.55; 0];
+    m.goal_pose = [goalX; 0; 0.55; opts.GoalYaw];
     m.speed_scale = 1;
     load_system('mission_stub');
     in = in.setVariable('S_mission', m, 'Workspace', 'mission_stub');

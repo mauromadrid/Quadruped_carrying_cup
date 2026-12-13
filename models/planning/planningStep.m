@@ -1,6 +1,11 @@
-function [gait, fh, body, ee, post, s] = planningStep(s, t, est, mission, P)
-%PLANNINGSTEP One 50 Hz step of planning on flat ground: gait clock, Raibert
-%   footholds, body reference toward mission.goal_pose, nominal posture.
+function [gait, fh, body, ee, post, s] = planningStep(s, t, est, mission, stairs, P, ball)
+%PLANNINGSTEP One 50 Hz step of planning: gait clock, Raibert footholds,
+%   body reference toward mission.goal_pose, nominal posture.
+%   Terrain comes from the perceived stair model (stairs, StairModelBus;
+%   SCN-07, never ground truth): footholds move to the safe part of their
+%   tread (stairTerrain), touchdown and body heights follow the steps and the
+%   body pitches with the slope under the feet. No stairs: flat ground at
+%   the height of the feet at the start.
 %   Swing of leg i: fh.t_liftoff(i) <= t < fh.t_touchdown(i) (absolute times).
 %   Body reference: [x y] moves toward the goal at most at the gait's vmax
 %   (times speed_scale) only in mode WALK; height ramps to h_stand above the
@@ -12,6 +17,7 @@ yawMeas = atan2(2 * (est.q_WB(1) * est.q_WB(4) + est.q_WB(2) * est.q_WB(3)), ...
 if ~s.init
     s.p_ref = est.p_WB(:);
     s.yaw = yawMeas;
+    s.z0 = mean(est.p_feet(3, :)) - P.r_foot;   % ground under the start: flat ground until stairs are seen
     s.init = true;
 end
 
@@ -71,7 +77,14 @@ end
 % --- body reference -------------------------------------------------------------
 vmax = 0;
 if walking && mission.mode == MissionMode.WALK
-    vmax = G.vmax * min(max(mission.speed_scale, 0), 1);
+    vmax = G.vmax;
+    % on stairs: one tread per gait cycle, so every leg moves up one step
+    % each cycle (a shorter stride left the front feet stuck on a tread)
+    if stairs.detected && stairs.n_steps >= 2 && onFlight(s.p_ref(1:2), stairs, P.stair_reach)
+        nT = double(stairs.n_steps) - 1;
+        vmax = mean(stairs.tread_d(1:nT)) / G.period;
+    end
+    vmax = vmax * min(max(mission.speed_scale, 0), 1);
 end
 e = mission.goal_pose(1:2) - s.p_ref(1:2);
 vc = P.k_goal * e(:);
@@ -86,7 +99,27 @@ if ndv > P.a_max * dt
 end
 s.v_ref(1:2) = s.v_ref(1:2) + dv;
 s.p_ref(1:2) = s.p_ref(1:2) + s.v_ref(1:2) * dt;
-zGoal = P.h_stand;                                      % flat ground at z = 0 (map in G3)
+goingDown = stairs.detected && s.v_ref(1:2)' * stairs.direction(:) < 0;
+% ground under the four nominal feet (stair model): body height above their
+% mean, pitch a share P.pitch_gain of the slope front to rear (positive =
+% nose up). Full slope pitch lifted the front hips out of the front legs' reach.
+Rz0 = [cos(s.yaw) -sin(s.yaw); sin(s.yaw) cos(s.yaw)];
+zf = zeros(4, 1);
+for i = 1:4
+    pn = P.p_nom(1:2, i); pn(1) = pn(1) * cos(s.pitch);
+    zf(i) = stairTerrain(s.p_ref(1:2) + Rz0 * pn, stairs, P.m_nosing, P.m_riser, 0, s.z0);
+end
+% going down, the feet land ahead of their nominal spots (one tread per
+% cycle): use the lower of nominal and planned ground, else the front legs
+% cannot reach the tread below (hip 0.68 m above it, legs 0.70 m long)
+if goingDown
+    zf = min(zf, s.z_td(:));
+end
+lx = mean(P.p_nom(1, 1:2)) - mean(P.p_nom(1, 3:4));
+pitchGoal = P.pitch_gain * atan2(mean(zf(1:2)) - mean(zf(3:4)), lx * cos(s.pitch));
+dp = min(max(pitchGoal - s.pitch, -P.pitch_rate * dt), P.pitch_rate * dt);
+s.pitch = s.pitch + dp;
+zGoal = mean(zf) + P.h_stand;
 dz = min(max(zGoal - s.p_ref(3), -P.z_rate * dt), P.z_rate * dt);
 s.p_ref(3) = s.p_ref(3) + dz;
 s.v_ref(3) = dz / dt;
@@ -132,27 +165,69 @@ if s.gait == 2
             c = c + est.p_feet(1:2, i) / 3;
         end
     end
-    shiftGoal = G.shift * (c - s.p_ref(1:2));
+    % aim the centre of mass, not the base, at the centroid: on the stairs the
+    % body pitches nose up and the CoM (arm on top) sits behind the base, so
+    % the front feet unloaded and one slipped off its tread
+    comOff = est.com_W(1:2) - est.p_WB(1:2);
+    shiftGoal = G.shift * (c - s.p_ref(1:2) - comOff);
 end
-s.shift = s.shift + (shiftGoal - s.shift) * min(dt / G.tau_shift, 1);
+dsh = (shiftGoal - s.shift) * min(dt / G.tau_shift, 1);
+% rate limit: with the feet landing on target the goal jumped 15 cm when a
+% front foot reached the next tread; the body lagged its reference and the
+% stance feet were dragged back off the nosing
+if norm(dsh) > P.shift_rate * dt
+    dsh = dsh * (P.shift_rate * dt / norm(dsh));
+end
+s.shift = s.shift + dsh;
 pNow = s.p_ref;
 pNow(1:2) = pNow(1:2) + s.shift;           % world-frame offset
 
 % --- footholds (Raibert) -----------------------------------------------------------
 fh = P.tpl.fh;
+fwdBias = 0;
+mNos = P.m_nosing;
+if stairs.detected
+    fwdBias = P.fh_bias * sign(s.v_ref(1:2)' * stairs.direction(:));
+    if fwdBias < 0
+        % going down the feet land ~5 cm past the target, toward the nosing
+        % below: keep a wider margin there (a foot 2 cm from it slid off)
+        mNos = P.m_nosing_dn;
+    end
+end
 for i = 1:4
-    dtd = max(s.t_td(i) - t, 0);
+    % look ahead at most one swing: for a stance leg the next touchdown is a
+    % whole cycle away, and a velocity spike times that put targets metres off
+    dtd = min(max(s.t_td(i) - t, 0), (1 - G.duty) * G.period);
     % predicted hip position at touchdown from the MEASURED body: footholds tied
     % to the reference let the body drift away from its feet (in-place trot
     % drifted 24 cm sideways and rolled 27 deg). Position error is corrected by
     % the body controller and through the Raibert velocity term.
     pb = est.p_WB(1:2) + est.v_WB(1:2) * dtd;
+    if stairs.detected && P.fh_stairs_ref
+        % along the flight, from the reference (the crawl sway moved the
+        % measured body +-10 cm and the target jumped between treads)
+        dS = stairs.direction(1:2); dS = dS / max(norm(dS), 1e-6);
+        pbRef = s.p_ref(1:2) + s.v_ref(1:2) * dtd;
+        pb = pb + dS * (dS' * (pbRef - pb));
+    end
     yawTd = s.yaw + s.yaw_rate * dtd;
     Rtd = [cos(yawTd) -sin(yawTd); sin(yawTd) cos(yawTd)];
     tst = G.duty * G.period;
-    pxy = pb + Rtd * P.p_nom(1:2, i) + s.v_ref(1:2) * tst / 2 ...
-        + P.k_raibert * (est.v_WB(1:2) - s.v_ref(1:2));
-    fh.p_touchdown(:, i) = [pxy; P.r_foot];
+    pn = P.p_nom(1:2, i); pn(1) = pn(1) * cos(s.pitch);
+    vErr = est.v_WB(1:2) - s.v_ref(1:2);
+    if norm(vErr) > P.v_err_max                % a lurch (step down) must not drag the feet after it
+        vErr = vErr * (P.v_err_max / norm(vErr));
+    end
+    pxy = pb + Rtd * pn + s.v_ref(1:2) * tst / 2 + P.k_raibert * vErr;
+    [zg, pxy] = stairTerrain(pxy, stairs, mNos, P.m_riser, fwdBias, s.z0);
+    inSwing = t >= s.t_lo(i) && t < s.t_td(i);
+    if stairs.detected && P.fh_hold_swing && inSwing && s.td_held(i)
+        pxy = s.p_td(1:2, i); zg = s.p_td(3, i) - P.r_foot;
+    end
+    s.td_held(i) = inSwing;
+    s.p_td(:, i) = [pxy; zg + P.r_foot];
+    fh.p_touchdown(:, i) = [pxy; zg + P.r_foot];
+    s.z_td(i) = zg;
     fh.p_liftoff(:, i) = est.p_feet(:, i);
     fh.n_touchdown(:, i) = [0; 0; 1];
     fh.t_liftoff(i) = s.t_lo(i);
@@ -190,19 +265,39 @@ body = P.tpl.body;
 body.p_now = pNow;
 yb = s.yaw + yawScan;
 body.q_now = [cos(yb / 2); 0; 0; sin(yb / 2)];
+qp = [cos(-s.pitch / 2); 0; sin(-s.pitch / 2); 0];       % nose up = negative rotation about body y
+body.q_now = quatMul(body.q_now, qp);
 body.v_now = s.v_ref;
 body.w_now = [0; 0; s.yaw_rate + rateScan];
 for k = 1:P.n_mpc
     tk = (k - 1) * P.dt_mpc;
-    body.x_ref(:, k) = [0; 0; yb + (s.yaw_rate + rateScan) * tk; pNow + s.v_ref * tk; 0; 0; s.yaw_rate; s.v_ref];
+    body.x_ref(:, k) = [0; -s.pitch; yb + (s.yaw_rate + rateScan) * tk; pNow + s.v_ref * tk; 0; 0; s.yaw_rate; s.v_ref];
 end
 
 ee = P.tpl.ee;
 ee.task = EeTask.POSTURE;
 ee.q = [1; 0; 0; 0];
+if nargin > 6 && mission.mode == MissionMode.TABLE_TENNIS && mission.strike_enable
+    % fun task L1: keep the ball bouncing on the paddle (legs stand)
+    ee = keepUpPlan(t, ball, est, P.keepup, P.ball);
+end
 post = P.tpl.post;
 post.q_nom = P.q_stand;
 post.w_posture = ones(18, 1);
+end
+
+function b = onFlight(xy, st, reach)
+% Base within reach (m) of the stair flight, along its direction.
+u = st.direction(:);
+n = double(st.n_steps);
+a0 = 0.5 * (st.nosing(1:2, 1, 1) + st.nosing(1:2, 2, 1))' * u;
+a1 = 0.5 * (st.nosing(1:2, 1, n) + st.nosing(1:2, 2, n))' * u;
+a = xy(:)' * u;
+b = a > a0 - reach && a < a1 + reach;
+end
+
+function q = quatMul(a, b)
+q = [a(1) * b(1) - a(2:4)' * b(2:4); a(1) * b(2:4) + b(1) * a(2:4) + cross(a(2:4), b(2:4))];
 end
 
 function b = anySwing(s, t)

@@ -1,11 +1,12 @@
 function [map, stairs, objects, ball, s] = perceptionStep(s, lf, lr, est, mission, P)
-%PERCEPTIONSTEP One 10 Hz step: lidar points -> world-fixed elevation map.
+%PERCEPTIONSTEP One 10 Hz step: lidar points -> world-fixed elevation map and stair model.
 %   Points are moved to W with the estimated base pose, points on the robot
 %   itself are dropped, and each 5 cm cell keeps the mean of the points in its
 %   top band (within P.band of the highest surface seen: treads, not risers,
 %   and no upward bias from range noise), point count and height variance. The map
 %   is centred on the robot's first pose; mission.map_freeze stops updates.
 %   map.confidence = observed share of the cells in the P.ring around the robot.
+%   stairs = straight staircase fitted to the map (stairFit.m).
 %#codegen
 n = P.n; res = P.res;
 if ~s.init
@@ -38,7 +39,19 @@ ring = d >= P.ring(1) & d <= P.ring(2);
 map.confidence = nnz(obs & ring) / max(nnz(ring), 1);
 map.map_id = s.map_id;
 
-stairs = P.tpl.stairs;
+stairs = stairFit(s, h, obs, est.p_WB, P);
+% a staircase once found does not vanish: when a frame's fit fails (seen from
+% the top, the fit was lost for a few frames and the robot walked off the
+% landing edge), keep the last model found
+persistent held
+if isempty(held)
+    held = P.tpl.stairs;
+end
+if stairs.detected
+    held = stairs;
+elseif held.detected
+    stairs = held;
+end
 objects = P.tpl.objects;
 ball = P.tpl.ball;
 end

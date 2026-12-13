@@ -1,4 +1,4 @@
-function RT = plantRun(scn, held, stopOnFall)
+function RT = plantRun(scn, held, stopOnFall, fun)
 %PLANTRUN Per-run values of the plant, from the run's ScenarioBus values.
 %   RT = plantRun(scn, held) is passed to b2z1_plant as its model argument
 %   RT, so a run can change terrain, friction, payload, start pose or cup
@@ -11,6 +11,7 @@ arguments
     scn = 'FLAT'
     held (1,1) logical = false
     stopOnFall (1,1) logical = true   % end the run at the first fall (metrics.fallFlags)
+    fun (1,1) struct = struct('paddle', false, 'ball_t0', Inf)   % fun task: paddle in the gripper, ball dropped at ball_t0 (s)
 end
 if ~isstruct(scn)
     cfg = defaultCfg();
@@ -32,6 +33,19 @@ RT.held = double(held);
 RT.cup_mass = P.cup.mass * scn.payload_scale * RT.held;
 RT.cup_com = P.cup.com' * RT.held;
 RT.cup_moi = P.cup.moi * scn.payload_scale * RT.held;
+% Fun task: the paddle is the TCP payload (instead of the cup); the ball is
+% dropped 0.45 m above the keep-up home blade centre (robot standing).
+RT.paddle = double(fun.paddle && ~held);
+if RT.paddle > 0.5
+    RT.cup_mass = P.paddle.mass;
+    RT.cup_com = P.paddle.com;
+    RT.cup_moi = P.paddle.moi;
+end
+A = armTaskParams();
+c = cos(RT.start_yaw); s = sin(RT.start_yaw);
+home = [c -s 0; s c 0; 0 0 1] * (A.tcp_home(:) + A.offset(:)) + [0; 0; p.robot.base_height_stand - 0.004];
+RT.ball_t0 = min(fun.ball_t0, 1e9);
+RT.ball_p0 = RT.start_xyz + home' + [0.02 -0.01 0.45];
 RT.scn_key = scenarioKey(scn);
 RT.stop_on_fall = double(stopOnFall);
 RT.slope = p.env.slope(scn.env);

@@ -1,9 +1,12 @@
-function [cmd, diag, s] = controlDStep(s, t, est, mission, fh, bref, post, P)
-%CONTROLDSTEP One 1 kHz step of the decoupled baseline controller D.
+function [cmd, diag, s] = controlDStep(s, t, est, mission, fh, bref, post, P, fMpc)
+%CONTROLDSTEP One TS_CTRL step of the decoupled baseline controller D.
 %   s     state from controlDInit / the previous step
 %   t     time (s); est RobotStateBus; mission MissionCmdBus;
 %   fh    FootholdPlanBus (swing timing and targets); bref BodyRefBus;
 %   post  PostureRefBus; P controlDParams.
+%   With fMpc [3x4] (MPC foot forces, W) this is controller W's step
+%   (controlWStep): the stance forces come from forceQp instead of D's
+%   least-squares distribution; P = controlWParams, s from controlWInit.
 %   A leg swings while fh.t_liftoff <= t < fh.t_touchdown.
 %#codegen
 R = quatToR(est.q_WB);
@@ -28,6 +31,7 @@ kp = zeros(18, 1); kd = zeros(18, 1); tau = zeros(18, 1); qd_des = zeros(18, 1);
 % --- schedule and foot targets --------------------------------------------
 swing = false(4, 1);
 pB = zeros(3, 4);
+vSw = zeros(3, 4);
 for i = 1:4
     swing(i) = brefOk && t >= fh.t_liftoff(i) && t < fh.t_touchdown(i);
     if swing(i) && ~s.swing(i)
@@ -43,22 +47,28 @@ for i = 1:4
         u = min(max((t - fh.t_liftoff(i)) / T, 0), 1);
         % The target follows the planner until P.u_freeze, then holds, so the
         % foot does not chase a late foothold update into the ground.
-        if u < P.u_freeze
+        % An update onto another tread level is ignored once the swing has started:
+        % a target moved back from the next tread to the one below sent the foot
+        % into the nosing corner it was passing over (rolled over on S17).
+        if u < P.u_freeze && (~P.lock_level || abs(fh.p_touchdown(3, i) - s.p_tgt(3, i)) < P.step_dz)
             s.p_tgt(:, i) = fh.p_touchdown(:, i);
         end
-        % Horizontal motion starts after the foot is unloaded (P.u_xy(1)) and
-        % ends above the target (P.u_xy(2)): no drag at liftoff, no sideways
-        % speed at touchdown (both made the feet slip at 1 to 3 m/s).
-        bz = minJerk(u);
-        bxy = minJerk((u - P.u_xy(1)) / (P.u_xy(2) - P.u_xy(1)));
-        d = s.p_tgt(:, i) - s.p_lo(:, i);
-        pW = s.p_lo(:, i) + [d(1:2) * bxy; d(3) * bz];
-        pW(3) = pW(3) - P.td_depth * bz + fh.apex_h(i) * 64 * u^3 * (1 - u)^3;   % aim slightly below the ground so a lagging foot still lands on time
+        pW = swingPoint(s.p_lo(:, i), s.p_tgt(:, i), u, fh.apex_h(i), P);
+        % swing foot velocity feedforward (finite difference of the path), so
+        % the PD does not lag the fast mid-swing motion and then overshoot
+        du = min(0.01, 1 - u);
+        if du > 1e-6
+            vW = (swingPoint(s.p_lo(:, i), s.p_tgt(:, i), u + du, fh.apex_h(i), P) - pW) / (du * T);
+        else
+            vW = zeros(3, 1);
+        end
+        vSw(:, i) = R' * (vW - est.v_WB - cross(R * est.w_B, pW - est.p_WB));
         pB(:, i) = R' * (pW - est.p_WB);
     else
         pB(:, i) = Rref' * (s.p_st(:, i) - pRef);
     end
 end
+swingPrev = s.swing;
 s.swing = swing;
 
 % --- virtual-model body wrench, distributed on the stance feet -------------
@@ -74,7 +84,31 @@ for i = 1:4
         A(:, 3*i-2:3*i) = [eye(3); skew(r)];
     end
 end
-f = (A' * A + P.alpha * eye(12)) \ (A' * [F; Tq]);
+if nargin < 9
+    f = (A' * A + P.alpha * eye(12)) \ (A' * [F; Tq]);
+else
+    % controller W: force QP tracking the MPC forces plus a pose PD wrench,
+    % with friction cones and joint torque limits
+    Qp = P.qp;
+    rF = est.p_feet - est.com_W;
+    Aw = zeros(6, 12); JtR = zeros(3, 3, 4);
+    for i = 1:4
+        Aw(:, 3*i-2:3*i) = [eye(3); skew(rF(:, i))];
+        JtR(:, :, i) = legJac(est.q(3*i-2:3*i), i)' * R';
+    end
+    stance = ~swing;
+    fM = fMpc .* repmat(double(stance'), 3, 1);
+    Fpd = Qp.Kp_pos .* (pRef - est.p_WB) + Qp.Kd_pos .* (vRef - v);
+    Tpd = R * (Qp.Kp_rot .* (R' * eR)) + R * (Qp.Kd_rot .* (wRef - est.w_B));
+    wDes = Aw * fM(:) + [Fpd; Tpd];
+    if ~any(fM(3, :) > 0)
+        wDes = [F; Tq];                  % no MPC forces yet (first steps): D's wrench
+    end
+    [fq, qinfo, s.iA_qp] = forceQp(wDes, fM, rF, stance, JtR, s.iA_qp, Qp);
+    f = fq(:);
+    diag.qp_status = qinfo.status;
+    diag.qp_solve_time = qinfo.solve_time;
+end
 fric = zeros(4, 1);
 for i = 1:4
     fi = f(3*i-2:3*i);
@@ -99,6 +133,16 @@ for i = 1:4
     q_des(jj) = legIK(pB(:, i), i);
     if swing(i)
         kp(jj) = P.kp_swing; kd(jj) = P.kd_swing;
+        Ji = legJac(qi, i);
+        qd_des(jj) = P.k_vff_swing * ((Ji' * Ji + 1e-6 * eye(3)) \ (Ji' * vSw(:, i)));
+        % inertia feedforward (rotor armature + leg links, diagonal) and joint
+        % damping: with PD alone the thigh lagged 0.2 rad mid-swing, then
+        % overshot and the foot landed 5 to 8 cm past the foothold
+        if swingPrev(i)
+            qdd = (qd_des(jj) - s.qd_sw(jj)) / P.dt;
+            tau(jj) = P.k_aff_swing * (P.I_leg .* qdd) + P.b_leg .* qd_des(jj);
+        end
+        s.qd_sw(jj) = qd_des(jj);
     else
         kp(jj) = P.kp_stance; kd(jj) = P.kd_stance;
         Ji = legJac(qi, i);
@@ -122,6 +166,36 @@ cmd.damping_mode = mission.estop;
 diag.friction_ratio = fric;
 diag.task_err_base = [pRef - est.p_WB; eR];
 diag.healthy = true;
+end
+
+function pW = swingPoint(pLo, pTgt, u, apex, P)
+%SWINGPOINT World swing foot position at swing phase u.
+    % Horizontal motion starts after the foot is unloaded (P.u_xy(1)) and
+    % ends above the target (P.u_xy(2)): no drag at liftoff, no sideways
+    % speed at touchdown (both made the feet slip at 1 to 3 m/s).
+    d = pTgt - pLo;
+    % Steps (stairs): up = rise first, then move; down = move first, then
+    % lower, so the foot clears the nosing it passes.
+    if d(3) > P.step_dz
+        bz = minJerk(u / P.u_up);
+        bxy = minJerk((u - P.u_xy_up(1)) / (P.u_xy_up(2) - P.u_xy_up(1)));
+    elseif d(3) < -P.step_dz
+        bz = minJerk((u - P.u_dn) / (1 - P.u_dn));
+        bxy = minJerk((u - P.u_xy_dn(1)) / (P.u_xy_dn(2) - P.u_xy_dn(1)));
+    else
+        bz = minJerk(u);
+        bxy = minJerk((u - P.u_xy(1)) / (P.u_xy(2) - P.u_xy(1)));
+    end
+    pW = pLo + [d(1:2) * bxy; d(3) * bz];
+    if d(3) < -P.step_dz
+        % step down: lift clear first and keep the clearance while moving
+        % (the bell-shaped apex is still low early on: toes dragged on the
+        % tread and feet landed 15 cm short or slid past the nosing)
+        lift = minJerk(u / P.u_lift_dn);
+        pW(3) = pW(3) - P.td_depth * bz + P.clear_dn * lift * (1 - bz);
+    else
+        pW(3) = pW(3) - P.td_depth * bz + apex * 64 * u^3 * (1 - u)^3;   % aim slightly below the ground so a lagging foot still lands on time
+    end
 end
 
 function b = minJerk(u)

@@ -1,4 +1,4 @@
-function params = defaultParams()
+﻿function params = defaultParams()
 %DEFAULTPARAMS Physical and test parameters shared by models, tests and +metrics.
 %   Values marked PLACEHOLDER are set properly by their owner agent (mostly
 %   the Plant agent at G1 from the B2/Z1 URDF). Requirement numbers refer to
@@ -23,6 +23,24 @@ params.sensors.l2 = struct('fov_pol', deg2rad(96), ...  % dome half-angle from t
     'n_az', 160, 'n_pol', 40, ...                       % 6400 points per 10 Hz frame (L2: 64 kpts/s)
     'r_min', 0.05, 'r_max', 30, 'nmax', 8192, ...
     'sigma', 0.01);                                     % m, range noise (L2 accuracy +-2 cm; sigma assumed)          % blind zone, range, LIDAR_NMAX
+
+% Body stereo camera (contracts 2.1, fun-task-options): front face above the
+% front lidar, pitched up so the ball over the paddle stays in view. Optical
+% frame: z forward along the axis, x right, y down. Ball detections: 3-D
+% Gaussian noise sigma0 + sigma_r * range^2, dropouts, latency 30-60 ms
+% (set N: 45 ms); the detection carries its capture time in t.
+params.sensors.stereo = struct('xyz', [0.40 0 0.24], 'pitch_up', deg2rad(40), ...
+    'hfov', deg2rad(110), 'vfov', deg2rad(70), 'r_max', 6, ...
+    'ball_sigma0', 0.002, 'ball_sigma_r', 0.003, 'ball_dropout', 0.05, 'ball_latency', 0.045);
+
+% Fun task: table-tennis ball and paddle (requirements 1.6, contracts 5.3).
+% Ball: point mass, quadratic drag kd = rho Cd A / (2 m), no spin. Paddle:
+% held in the gripper (welded), blade centre at offset in the TCP frame,
+% blade normal = TCP z. Impact: normal restitution e, tangential velocity
+% (relative to the blade) scaled by e_t.
+params.ball = struct('r', 0.02, 'm', 0.0027, 'kd', 0.13, 'e', 0.85, 'e_t', 0.9);
+params.paddle = struct('offset', [0.12 0 0], 'radius', 0.075, 'mass', 0.15, ...
+    'com', [0.10 0 0], 'moi', [2e-4 6e-4 7e-4]);
 
 % Cup (requirements 1.4)
 params.cup.inner_diameter = 0.08;              % m
