@@ -32,11 +32,11 @@ P.shift_horizon = true;                       % crawl: x_ref over the MPC horizo
 P.shift_rate = 100;                           % m/s, max speed of the crawl body shift (0.2 tried with accurate swing feet: still fell on S17)
 P.crawl.tau_shift = 0.12;                     % s, low-pass of the body shift (world-frame offset from p_ref)
 P.crawl.t_start = 0.5;                        % s, body shift before the first liftoff
-% Carrying the cup down stairs: 0.42 s swings, same 0.48 s on four feet. With 0.32 s the
+% Carrying the cup down stairs: 0.50 s swings, 0.40 s on four feet. With 0.32 s the
 % front feet dropped at 4.4 m/s going down the stairs, the reaction rolled the
 % body at 2 rad/s and the cup spilled (arm joint 1 at its speed limit).
 P.crawl_cup = P.crawl;
-P.crawl_cup.period = 3.6;  P.crawl_cup.duty = 1 - 0.42 / 3.6;
+P.crawl_cup.period = 3.6;  P.crawl_cup.duty = 1 - 0.50 / 3.6;
 P.k_goal = 1.0;                               % 1/s, speed per metre to the goal
 P.a_max = 0.5;                                % m/s^2
 P.scan_yaw = deg2rad(20);                     % scan body-yaw sweep amplitude (coverage study)

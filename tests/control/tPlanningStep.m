@@ -79,14 +79,14 @@ classdef tPlanningStep < matlab.unittest.TestCase
         end
 
         function cupGoesDownStairsWithSlowerSwings(tc)
-            % stands until the cup is in place, then 0.42 s swings with the
+            % stands until the cup is in place, then 0.50 s swings with the
             % goal down the stairs (seen from the start or mid-crawl), 0.32 s up
             m = tc.mission;
             m.gait = GaitType.CRAWL;
             m.ee_task = EeTask.CARRY_CUP;
             m.goal_pose(1) = 20;
             st = tc.stairs; st.detected = true;
-            for c = [-1 1 -1; 0 0 8; 0.42 0.32 0.42]
+            for c = [-1 1 -1; 0 0 8; 0.50 0.32 0.50]
                 st.direction = [c(1); 0];
                 log = tc.runFor(m, 16, st, c(2));
                 tc.verifyFalse(any(any(log.swing(log.t < tc.P.cup.t_deploy + tc.P.cup.t_settle, :))));

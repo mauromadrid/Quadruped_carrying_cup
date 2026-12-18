@@ -10,6 +10,12 @@ function P = controlWParams()
 P = controlDParams();
 P.u_dn = 0.42;                     % step down: start lowering earlier than D (0.5), for a gentler drop; the foot
                                    % is still above the start tread when the horizontal motion ends (P.u_xy_dn)
+% Step down, gentler than D: with the forward move in half the swing the thigh
+% overshot, the foot went 4 to 6 cm too far and the hip swung it down at 3 m/s,
+% which rolled the body and tilted the cup.
+P.u_lift_dn = 0.3;                 % slower lift
+P.u_xy_dn = [0.1 0.7];             % longer forward move
+P.kd_swing_dn = [5; 10; 10];       % more damping at thigh and calf
 [m, I_B, comB] = srbdInertia();
 M.n = 10;                          % horizon steps used (<= N_MPC)
 M.dt = 0.03;                       % s, = DT_MPC (planner's x_ref spacing)

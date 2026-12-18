@@ -133,6 +133,9 @@ for i = 1:4
     q_des(jj) = legIK(pB(:, i), i);
     if swing(i)
         kp(jj) = P.kp_swing; kd(jj) = P.kd_swing;
+        if s.p_tgt(3, i) - s.p_lo(3, i) < -P.step_dz
+            kd(jj) = P.kd_swing_dn;
+        end
         Ji = legJac(qi, i);
         qd_des(jj) = P.k_vff_swing * ((Ji' * Ji + 1e-6 * eye(3)) \ (Ji' * vSw(:, i)));
         % inertia feedforward (rotor armature + leg links, diagonal) and joint

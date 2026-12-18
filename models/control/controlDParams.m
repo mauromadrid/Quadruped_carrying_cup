@@ -27,6 +27,7 @@ P.u_xy_up = [0.3 0.85];  % step up: horizontal motion window
 P.u_dn = 0.5;         % step down: lowering starts at this swing phase
 P.u_xy_dn = [0.1 0.6];   % step down: horizontal motion window
 P.u_lift_dn = 0.15;      % step down: clearance reached by this swing phase
+P.kd_swing_dn = P.kd_swing * [1; 1; 1];   % step down: swing damping per joint (hip, thigh, calf)
 P.clear_dn = 0.06;       % m, step down: clearance above the start tread while moving
 P.kp_arm = 60;      P.kd_arm = 2;
 P.tau_arm = st.tau_ff(13:18);
