@@ -20,6 +20,16 @@ run = metrics.loadRun(out);
 metrics.runOutcome(run)
 ```
 
+## Saved runs and plots
+`walkRun` and `keepUpRun` store every simulation in `results/runs` (one .mat per run: all logged signals, settings, code version).
+```matlab
+walkRun('TROT', 2, 11, 'Controller', 'W', 'CupHeld', true, 'Watch', true);   % Watch: signals live in the Simulation Data Inspector
+openRun('list')            % saved runs
+plotRun                    % newest run: states, torques, feet, cup, estimate against ground truth
+plotRun('S17', 'Save', true)            % newest run with S17 in its name, also as PNG in results/plots
+plotRun('S17', 'Replay', true)          % run without a filter: replay it offline on the sensors
+```
+
 ## Repository layout
 
 | Path | Contents |

@@ -22,7 +22,7 @@ sig = {
     'lidar_f',     'LidarFrameBus',    'TS_MAP',  '',           0
     'lidar_r',     'LidarFrameBus',    'TS_MAP',  '',           0
     'stereo',      'StereoBus',        'TS_CAM',  '',           0
-    'ball_det',    'BallDetectionBus', 'TS_BALL', '',           0
+    'ball_det',    'BallDetectionBus', 'TS_BALL', 'ball_det',   1
     'wrist_depth', 'WristDepthBus',    'TS_CAM',  '',           0
     'gt',          'GroundTruthBus',   'TS_CTRL', 'gt',         1
     'est',         'RobotStateBus',    'TS_CTRL', 'est',        5
@@ -34,10 +34,10 @@ sig = {
     'mission',     'MissionCmdBus',    'TS_PLAN', 'mission',    1
     'gait',        'GaitScheduleBus',  'TS_PLAN', 'gait',       1
     'footholds',   'FootholdPlanBus',  'TS_PLAN', 'footholds',  1
-    'body_ref',    'BodyRefBus',       'TS_PLAN', '',           0
+    'body_ref',    'BodyRefBus',       'TS_PLAN', 'body_ref',   1
     'ee_ref_nom',  'EeRefBus',         'TS_PLAN', '',           0
     'ee_ref',      'EeRefBus',         'TS_PLAN', 'ee_ref',     1
-    'posture_ref', 'PostureRefBus',    'TS_PLAN', '',           0
+    'posture_ref', 'PostureRefBus',    'TS_PLAN', 'posture_ref', 1
     'diag',        'ControlDiagBus',   'TS_CTRL', 'diag',       1
     };
 S.signals = cell2table(sig, 'VariableNames', {'name', 'bus', 'Ts', 'logName', 'decimation'});

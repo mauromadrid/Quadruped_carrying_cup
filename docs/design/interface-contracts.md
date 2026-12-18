@@ -429,7 +429,9 @@ Each logged bus is a named signal in `logsout`, so every metric can be recompute
 | `diag` | `ControlDiagBus` | 1 kHz |
 | `mpc` | `MpcOutBus` | 100 Hz |
 | `mission` | `MissionCmdBus` | 50 Hz |
-| `gait`, `footholds`, `ee_ref` | Planning buses | 50 Hz |
+| `gait`, `footholds`, `ee_ref`, `body_ref`, `posture_ref` | Planning buses | 50 Hz |
+| `ball_det` | `BallDetectionBus` | 100 Hz |
+| `sensors` | `SensorBus` | 500 Hz |
 | `map` | `ElevationMapBus` | on `map_id` change and at scan end only (size) |
 | `stairs`, `objects` | Perception buses | 10 Hz |
 | `ball` | `BallStateBus` | 100 Hz |

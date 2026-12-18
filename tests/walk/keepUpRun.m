@@ -9,6 +9,8 @@ arguments
     stopTime (1,1) double
     opts.Controller (1,:) char {mustBeMember(opts.Controller, {'D', 'W'})} = 'D'
     opts.Drop (1,1) double = 2.0         % s, ball dropped (the arm deploys first)
+    opts.Save (1,1) logical = true       % store the run in results/runs (saveRun)
+    opts.Name (1,:) char = ''            % its name, default from the settings
     opts.Rebuild (1,:) char {mustBeMember(opts.Rebuild, {'auto', 'force', 'off'})} = 'auto'
 end
 cfg = defaultCfg();
@@ -45,6 +47,12 @@ in = in.setVariable('S_mission', m, 'Workspace', 'mission_stub');
 o = sim(in);
 run = metrics.loadRun(o);
 r = metrics.ballOutcome(run);
+if opts.Save
+    name = opts.Name;
+    if isempty(name), name = ['keepup_' opts.Controller]; end
+    cfg.run = opts;
+    saveRun(run, r, cfg, name);
+end
 end
 
 function [stale, stampFile, txt] = paramsStale(mdl)

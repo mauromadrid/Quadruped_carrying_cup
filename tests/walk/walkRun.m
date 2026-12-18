@@ -21,6 +21,9 @@ arguments
     opts.NoiseSeed (1,1) double = -1      % >= 0: sensor noise on with this seed
     opts.CupHeld (1,1) logical = false     % cup with water in the gripper
     opts.Carry (1,1) logical = true        % with the cup: arm task CARRY_CUP (false: fixed posture)
+    opts.Save (1,1) logical = true         % store the run in results/runs (saveRun)
+    opts.Name (1,:) char = ''              % its name, default from the settings
+    opts.Watch (1,1) logical = false       % open the top model and the Simulation Data Inspector first
 end
 cfg = defaultCfg();
 cfg.plant = 'SIM'; cfg.controller = opts.Controller; cfg.planning = 'REAL'; cfg.mission = opts.Mission;
@@ -82,9 +85,22 @@ if ~isempty(opts.ModelParams)
     setValue(e, cs);
     cleanDD = onCleanup(@() discardChanges(dd));
 end
+if opts.Watch, open_system('b2z1_top'); Simulink.sdi.view; end
 o = sim(in);
 run = metrics.loadRun(o);
 r = metrics.runOutcome(run);
+if opts.Save
+    name = opts.Name;
+    if isempty(name)
+        parts = {lower(gait), opts.Controller, opts.Env, opts.StateSource};
+        if strcmp(opts.Mission, 'REAL'), parts{1} = 'mission'; end
+        if opts.CupHeld, parts{end + 1} = 'cup'; end
+        if opts.NoiseSeed >= 0, parts{end + 1} = sprintf('noise%d', opts.NoiseSeed); end
+        name = strjoin(parts, '_');
+    end
+    cfg.run = opts; cfg.run.gait = gait; cfg.run.goalX = goalX;
+    saveRun(run, r, cfg, name);
+end
 end
 
 function [stale, stampFile, txt] = paramsStale(mdl)

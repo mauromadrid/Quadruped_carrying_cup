@@ -6,6 +6,7 @@ classdef tSmokeTop < matlab.unittest.TestCase
     properties (Constant)
         LogNames = {'scenario', 'cmd', 'gt', 'est', 'cup_est', 'stairs', 'objects', ...
             'ball', 'mission', 'gait', 'footholds', 'ee_ref', 'diag', ...
+            'body_ref', 'posture_ref', 'ball_det', ...
             'sensors'};   % SensorBus at full rate, for estimator replays (decisions.md 2026-12-17)
     end
 
@@ -32,6 +33,14 @@ classdef tSmokeTop < matlab.unittest.TestCase
 
             r = metrics.runOutcome(run);
             tc.verifyTrue(r.success, 'Stub robot should stand without falling');
+
+            % the saved file holds every log and every plot can be drawn from it
+            tmp = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            file = saveRun(run, r, cfg, 'smoke', 'Folder', tmp);
+            tc.verifyEqual(sort(fieldnames(openRun(file)))', sort(tSmokeTop.LogNames));
+            figs = plotRun(file, 'Visible', false);
+            tc.addTeardown(@() close(figs));
+            tc.verifyGreaterThanOrEqual(numel(figs), 8);
         end
 
         function topStandsOnRealPlant(tc)
