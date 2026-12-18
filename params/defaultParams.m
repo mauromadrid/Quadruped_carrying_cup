@@ -74,6 +74,7 @@ params.fall.min_height_ratio = 0.5;            % of nominal standing height abov
 params.levels.spill_margin = struct('must', 0, 'should', 0.5);                 % CUP-04 (> must, >= should)
 params.levels.waiter_rms = struct('must', deg2rad(5), 'should', deg2rad(2));    % CUP-05
 params.levels.waiter_max = struct('must', deg2rad(15), 'should', deg2rad(8));   % CUP-05
+params.levels.waiter_fc = 15;                                                  % Hz, CUP-05 low-pass on the specific force
 params.levels.cup_pos = struct('must', 0.05, 'should', 0.02);                       % CUP-06, m RMS
 
 % Environments (requirements 1.1): slope of the stair flight, rad

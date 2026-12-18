@@ -72,7 +72,7 @@ Run on the same stairs and seeds, with the cup held by the arm. Up **and** down.
 | CUP-02 | Descends with the cup without spilling | Same, descend ENV-S17 | >= 90 % | 100 % | MC |
 | CUP-03 | Hard stairs with cup | Same, ENV-S20 | Should only | >= 70 % | MC |
 | CUP-04 | Spill margin | 1 - (max wall rise / freeboard), worst run | > 0 | >= 0.5 | SIM, MC |
-| CUP-05 | Cup orientation | "Waiter error": angle between cup axis and specific force (g - a) at the cup; RMS / max | <= 5 / 15 deg | <= 2 / 8 deg | SIM, MC |
+| CUP-05 | Cup orientation | "Waiter error": angle between cup axis and specific force (g - a) at the cup, force low-passed at 15 Hz; RMS / max | <= 5 / 15 deg | <= 2 / 8 deg | SIM, MC |
 | CUP-06 | Cup stays on its path | Cup position error vs planned cup reference, RMS | <= 5 cm | <= 2 cm | SIM |
 | CUP-07 | Slosh energy (benchmark metric, also RL reward term) | Integral of slosh-mode energy over the flight, normalised by flight time | report | report | SIM, MC |
 | CUP-08 | Picks up the cup | Cup grasped from a pedestal using the wrist camera, then welded; grasp success rate on set R (pedestal pose +-5 cm, +-15 deg yaw), no spill during pickup | >= 90 % in the final mission | 100 % | SIM, MC |
