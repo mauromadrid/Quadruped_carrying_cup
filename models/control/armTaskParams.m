@@ -26,7 +26,14 @@ C.home = [0.60; 0; 0.50];                 % m, cup carry position from the base,
                                           % and C.k_pitch of the reference pitch: from a scan over body pitch +-33 deg,
 C.k_pitch = 0.5;                          % at least 28 deg to every joint stop, wrist 0.19 m from the joint 1 axis
 C.kp = [250; 250; 250; 80; 50; 50];       % N m/rad
-C.kd = [24; 24; 24; 7; 3.4; 3.4];         % N m s/rad (half of it doubled the water rise on replayed trots)
+C.kd = [24; 24; 24; 7; 3.4; 3.4];         % N m s/rad (twice this passed on more of the body's motion before
+                                          % each landing on the descent: 36 instead of 22 deg)
+C.g_soft = 0.25;                          % share of kp and kd around a planned landing or liftoff,
+C.t_pre = 0.01; C.t_post = 0.06; C.t_ramp = 0.02;   % s, from t_pre before to t_post after it, then back up in t_ramp
+C.k_dyn = 0;                              % 0..1, feedforward of the base's acceleration (armCarry)
+C.t_blend = 0.02;                         % s, blending time of a new 50 Hz reference sample
+C.w_coul = 0.2;                           % rad/s, the friction feedforward reverses over this speed: at 0.05 its
+                                          % sudden sign changes showed up as cup jolts
 C.l_wrist = 0.0492 + 0.051;               % m, joint 5 to gripperStator along the hand
 C.r_sing = 0.15; C.d_sing = 0.05;         % m, extra IK damping of joints 1 and 5 near the joint 1 axis
 C.qd_max = 3;                             % rad/s, target joint speed limit (Z1 joints: pi)

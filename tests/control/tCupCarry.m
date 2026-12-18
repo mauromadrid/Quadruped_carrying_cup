@@ -91,6 +91,45 @@ classdef tCupCarry < matlab.unittest.TestCase
             tc.verifyLessThan(max(vecnorm(diff(w(:, 150:end), 1, 2))), 0.2);
         end
 
+        function jointsAreLooseAroundStepsOnly(tc)
+            % landing planned at 1 s; afterwards the planner gives the next one
+            C = tc.A.carry; est = tc.est; est.q_WB = [1; 0; 0; 0]; est.p_WB = [0; 0; 0.55];
+            est.q(13:18) = tc.K.q_home(:);
+            ee = stubData('EeRefBus'); ee.p = est.p_WB + tc.K.home(:); ee.q = [1; 0; 0; 0];
+            cmd = stubData('ActuatorCmdBus');
+            sc = armTaskInit(); sc = sc.carry;
+            t = (0.9:0.002:1.2)'; g = zeros(size(t));
+            for k = 1:numel(t)
+                fh = struct('t_liftoff', 1e9 * ones(4, 1), 't_touchdown', [1 + 5 * (t(k) > 1); 1e9; 1e9; 1e9]);
+                [cmd, sc] = armCarry(sc, t(k), cmd, est, ee, tc.A, 0.002, fh);
+                g(k) = cmd.kp(13) / C.kp(1);
+                tc.verifyEqual(cmd.kd(13:18), g(k) * C.kd, 'AbsTol', 1e-9);
+            end
+            in = t > 1 - C.t_pre + 1e-6 & t < 1 + C.t_post - 1e-6;
+            tc.verifyEqual(g(in), C.g_soft * ones(nnz(in), 1), 'AbsTol', 1e-9);
+            tc.verifyEqual(g(t < 1 - C.t_pre - 1e-6), ones(nnz(t < 1 - C.t_pre - 1e-6), 1));
+            tc.verifyEqual(g(end), 1);
+        end
+
+        function newReferenceSamplesDoNotStepTheJointSpeeds(tc)
+            % the planned tilt rate steps from one 50 Hz sample to the next
+            est = tc.est; est.q_WB = [1; 0; 0; 0]; est.p_WB = [0; 0; 0.55];
+            est.v_WB = zeros(3, 1); est.w_B = zeros(3, 1); est.a_WB = zeros(3, 1);
+            est.q(13:18) = tc.K.q_home(:); est.qd(13:18) = 0;
+            [p0, R0] = armFk(est.q(13:18));
+            ee = stubData('EeRefBus'); ee.p = est.p_WB(:) + p0; ee.q = rotToQuat(R0);
+            ee.twist = zeros(6, 1); ee.acc = zeros(size(ee.acc));
+            cmd = stubData('ActuatorCmdBus'); sc = armTaskInit(); sc = sc.carry;
+            qd = zeros(6, 100);
+            for k = 1:100
+                if k == 51, ee.p(1) = ee.p(1) + 1e-5; ee.twist(5) = 0.1; end
+                [cmd, sc] = armCarry(sc, (k - 1) * 0.002, cmd, est, ee, tc.A, 0.002);
+                qd(:, k) = cmd.qd_des(13:18);
+            end
+            tc.verifyLessThan(max(abs(diff(qd(:, 40:75), 1, 2)), [], 'all'), 0.03);
+            tc.verifyGreaterThan(max(abs(qd(:, 65))), 0.05);      % and the new rate is reached
+        end
+
         function baseCouplingMatchesTheRobotModel(tc)
             % armMass against the full robot's mass matrix (rigidBodyTree)
             rb = b2z1Tree('floating');

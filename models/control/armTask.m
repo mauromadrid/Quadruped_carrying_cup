@@ -1,4 +1,4 @@
-function [cmd, sa, info] = armTask(sa, t, cmd, est, ee, P)
+function [cmd, sa, info] = armTask(sa, t, cmd, est, ee, P, fh)
 %ARMTASK Arm command for a task-space ee_ref (fun task STRIKE), applied on
 %   top of the leg/arm command of controller D or W.
 %   STRIKE: blade-centre reference from paddleRef (minimum jerk to the
@@ -8,6 +8,7 @@ function [cmd, sa, info] = armTask(sa, t, cmd, est, ee, P)
 %   dynamics feedforward (armGravity, armMass, rotor inertia, joint friction).
 %   CARRY_CUP: cup held on its world-frame path (armCarry). Other tasks: the
 %   command is left as it is (posture hold) and the task state resets.
+%   fh: FootholdPlanBus (step times, for armCarry).
 %   sa: armTaskInit(); P.arm: controller arm-task parameters.
 %#codegen
 A = P.arm;
@@ -17,7 +18,7 @@ RB = quatToR(est.q_WB);
 if ee.task == EeTask.CARRY_CUP
     sa.active = false;
     sa.ref.init = false;
-    [cmd, sa.carry] = armCarry(sa.carry, t, cmd, est, ee, A, P.dt);
+    [cmd, sa.carry] = armCarry(sa.carry, t, cmd, est, ee, A, P.dt, fh);
     return
 end
 sa.carry.active = false;

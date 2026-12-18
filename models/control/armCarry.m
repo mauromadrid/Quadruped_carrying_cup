@@ -1,15 +1,14 @@
-function [cmd, sc] = armCarry(sc, t, cmd, est, ee, A, dt)
+function [cmd, sc] = armCarry(sc, t, cmd, est, ee, A, dt, fh)
 %ARMCARRY Arm command that holds the cup on its world-frame path (CARRY_CUP).
 %   The planner's cup pose and twist (ee, 50 Hz) are extrapolated to t, then
 %   turned into joint targets by inverse kinematics from the measured base
 %   pose. The joint speeds contain the base's own velocity with opposite
 %   sign, so the arm takes the body's bounce and sway out of the cup.
-%   Torque feedforward: inertia on the target joint acceleration, the load
-%   from the base's linear and angular acceleration and gravity (armMass B),
-%   joint friction. The joint and base terms nearly cancel when the cup stands
-%   still over a moving base, so both go through the same filter (C.tau_f);
-%   without the angular term the arm over-drove every body rotation and the
-%   cup shook 5 times harder than the body.
+%   Torque feedforward: gravity and joint friction. The inertia and base
+%   acceleration terms (armMass) are scaled by C.k_dyn, now 0; used together
+%   they need the same filter (C.tau_f), since they nearly cancel.
+%   fh (optional, t_liftoff and t_touchdown of the legs): the joint PD is loose
+%   around every planned landing and liftoff, so the jolt is not passed on.
 %   sc: armTaskInit().carry; A: armTaskParams().
 %#codegen
 C = A.carry;
@@ -20,6 +19,7 @@ if ~sc.active
     sc.w = est.w_B(:); sc.al = zeros(3, 1);
     sc.p = ee.p(:); sc.te = t;
 end
+fresh = any(ee.p(:) ~= sc.p) && sc.active;
 if any(ee.p(:) ~= sc.p)
     sc.p = ee.p(:); sc.te = t;               % new planner sample
 end
@@ -29,6 +29,22 @@ vW = ee.twist(1:3) + ee.acc(1:3) * h;
 wW = ee.twist(4:6);
 th = wW * h;
 RW = (eye(3) + [0 -th(3) th(2); th(3) 0 -th(1); -th(2) th(1) 0]) * quatToR(ee.q);
+% Blend every new planner sample in over C.t_blend: its tilt rate steps at
+% 50 Hz, and the step in joint speed shoved the cup through the damping.
+if fresh
+    sc.op = sc.pr + sc.vr * dt - pW;
+    sc.ov = sc.vr - vW;
+    sc.ow = sc.wr - wW;
+    E = sc.Rr * RW';
+    sc.oth = [E(3, 2) - E(2, 3); E(1, 3) - E(3, 1); E(2, 1) - E(1, 2)] / 2 + sc.wr * dt;
+end
+b = max(1 - (t - sc.te) / C.t_blend, 0);
+pW = pW + b * sc.op;
+vW = vW + b * sc.ov;
+wW = wW + b * sc.ow;
+th = b * sc.oth;
+RW = (eye(3) + [0 -th(3) th(2); th(3) 0 -th(1); -th(2) th(1) 0]) * RW;
+sc.pr = pW; sc.vr = vW; sc.wr = wW; sc.Rr = RW;
 % cup pose and twist relative to the moving base, base frame
 pD = RB' * (pW - est.p_WB(:));
 RD = RB' * RW;
@@ -64,9 +80,24 @@ sc.q = q;
 sc.qd = qd;
 cmd.q_des(13:18) = q;
 cmd.qd_des(13:18) = qd;
-cmd.kp(13:18) = C.kp;
-cmd.kd(13:18) = C.kd;
+g = 1;
+if nargin > 7
+    for ev = [fh.t_liftoff(:); fh.t_touchdown(:)]'
+        if ev - t >= 0 && ev - t <= C.t_pre
+            sc.t_ev = ev;                   % kept after the event: the planner moves on to the next step
+        end
+    end
+    if sc.t_ev >= 0
+        out = max([sc.t_ev - C.t_pre - t, t - sc.t_ev - C.t_post, 0]);   % s outside the window
+        g = C.g_soft + (1 - C.g_soft) * min(out / C.t_ramp, 1);
+    end
+end
+cmd.kp(13:18) = g * C.kp;
+cmd.kd(13:18) = g * C.kd;
 [M, B] = armMass(qa, C.pay_mass, C.pay_com);
-cmd.tau_ff(13:18) = (M + diag(A.rotor)) * sc.qdd + B * [RB' * (sc.aB + [0; 0; 9.81]); sc.al] ...
-    + A.b_visc .* qd + A.tau_coul .* tanh(qd / 0.05);
+% C.k_dyn: share of the torque that counters the base's acceleration. It comes
+% a few ms after a foot impact and then pushes the cup instead of holding it.
+cmd.tau_ff(13:18) = C.k_dyn * ((M + diag(A.rotor)) * sc.qdd + B * [RB' * sc.aB; sc.al]) ...
+    + B * [RB' * [0; 0; 9.81]; zeros(3, 1)] ...
+    + A.b_visc .* qd + A.tau_coul .* tanh(qd / C.w_coul);
 end
