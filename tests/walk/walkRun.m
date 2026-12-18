@@ -19,12 +19,14 @@ arguments
     opts.Controller (1,:) char {mustBeMember(opts.Controller, {'D', 'W'})} = 'D'
     opts.StateSource (1,:) char {mustBeMember(opts.StateSource, {'GT', 'EKF'})} = 'GT'
     opts.NoiseSeed (1,1) double = -1      % >= 0: sensor noise on with this seed
+    opts.CupHeld (1,1) logical = false     % cup with water in the gripper
 end
 cfg = defaultCfg();
 cfg.plant = 'SIM'; cfg.controller = opts.Controller; cfg.planning = 'REAL'; cfg.mission = opts.Mission;
 cfg.stopTime = stopTime;
 cfg.perception = opts.Perception; cfg.env = opts.Env;
 cfg.stateSource = opts.StateSource;
+cfg.cupHeld = opts.CupHeld;
 if opts.NoiseSeed >= 0, cfg.noise = true; cfg.seed = opts.NoiseSeed; end
 if ~isempty(opts.Start)
     cfg.scenario.start_pose = opts.Start(:);

@@ -34,6 +34,12 @@ E.n_loaded = 10;                             % else init level after 10 samples 
 % initial covariance (sigma)
 E.sig0 = struct('p', 1e-3, 'yaw', 1e-3, 'rp', 0.01, 'rp_level', deg2rad(2), 'v', 0.05, 'r', 0.01, ...
     'ba', N.acc_b0, 'bg', N.gyro_b0);
+% cup observer (cupStep.m): first slosh mode from the cup geometry and fill
+E.cup.R = p.cup.inner_diameter / 2;          % m
+E.cup.freeboard = p.cup.freeboard;           % m
+k1 = 1.841;                                  % first cylindrical-tank mode
+E.cup.wn = sqrt(p.g * k1 / E.cup.R * tanh(k1 * p.cup.water_height / E.cup.R));   % rad/s, ~21.2
+E.cup.zeta = 0.02;                           % ASSUMED, same nominal value as the plant (0.01 to 0.05)
 % outputs
 W = controlWParams();
 E.com_B = W.com_B;                           % m, CoM in the base frame, stand posture
