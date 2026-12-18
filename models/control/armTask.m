@@ -5,7 +5,8 @@ function [cmd, sa, info] = armTask(sa, t, cmd, est, ee, P)
 %   planned hit), TCP pose to joint targets by damped inverse kinematics
 %   warm-started from the last targets (armIkStep, joints kept inside their
 %   limits), joint speed feedforward J^-1 v, stiff joint PD and inverse-
-%   dynamics feedforward (armGravity, armMass, rotor inertia, joint friction). Other tasks: the
+%   dynamics feedforward (armGravity, armMass, rotor inertia, joint friction).
+%   CARRY_CUP: cup held on its world-frame path (armCarry). Other tasks: the
 %   command is left as it is (posture hold) and the task state resets.
 %   sa: armTaskInit(); P.arm: controller arm-task parameters.
 %#codegen
@@ -13,6 +14,13 @@ A = P.arm;
 info = struct('err', zeros(2, 1), 'c', zeros(3, 1));
 qa = est.q(13:18);
 RB = quatToR(est.q_WB);
+if ee.task == EeTask.CARRY_CUP
+    sa.active = false;
+    sa.ref.init = false;
+    [cmd, sa.carry] = armCarry(sa.carry, t, cmd, est, ee, A, P.dt);
+    return
+end
+sa.carry.active = false;
 if ee.task ~= EeTask.STRIKE
     sa.active = false;
     sa.ref.init = false;

@@ -28,7 +28,8 @@ classdef tPlanningStep < matlab.unittest.TestCase
     end
 
     methods
-        function [log, s] = runFor(tc, m, T)
+        function [log, s] = runFor(tc, m, T, stairs, tSeen)
+            if nargin < 4, stairs = tc.stairs; tSeen = 0; end
             s = planningInit();
             n = round(T / tc.P.dt);
             log = struct('t', zeros(n, 1), 'swing', false(n, 4), 'p', zeros(n, 3), 'td', zeros(3, 4, n));
@@ -36,7 +37,9 @@ classdef tPlanningStep < matlab.unittest.TestCase
                 t = (k - 1) * tc.P.dt;
                 est = tc.est;                       % the robot tracks the reference perfectly
                 est.p_WB = s.p_ref; est.v_WB = s.v_ref; est.com_W = s.p_ref;
-                [g, fh, b, ~, ~, s] = planningStep(s, t, est, m, tc.stairs, tc.P);
+                st = tc.stairs;
+                if t >= tSeen, st = stairs; end
+                [g, fh, b, ~, ~, s] = planningStep(s, t, est, m, st, tc.P);
                 log.t(k) = t;
                 log.swing(k, :) = ~g.stance';
                 log.p(k, :) = b.p_now';
@@ -75,6 +78,28 @@ classdef tPlanningStep < matlab.unittest.TestCase
             tc.verifyTrue(all(any(log.swing, 1)));
         end
 
+        function cupGoesDownStairsWithSlowerSwings(tc)
+            % stands until the cup is in place, then 0.42 s swings with the
+            % goal down the stairs (seen from the start or mid-crawl), 0.32 s up
+            m = tc.mission;
+            m.gait = GaitType.CRAWL;
+            m.ee_task = EeTask.CARRY_CUP;
+            m.goal_pose(1) = 20;
+            st = tc.stairs; st.detected = true;
+            for c = [-1 1 -1; 0 0 8; 0.42 0.32 0.42]
+                st.direction = [c(1); 0];
+                log = tc.runFor(m, 16, st, c(2));
+                tc.verifyFalse(any(any(log.swing(log.t < tc.P.cup.t_deploy + tc.P.cup.t_settle, :))));
+                tc.verifyLessThanOrEqual(max(sum(log.swing, 2)), 1);
+                d = diff([false(1, 4); log.swing; false(1, 4)]);
+                for i = 1:4
+                    n = find(d(:, i) == -1) - find(d(:, i) == 1);
+                    tc.verifyGreaterThan(numel(n), 2);
+                    tc.verifyGreaterThan(min(n(1:end-1)) * tc.P.dt, 0.29);     % no swing cut short or entered halfway
+                    tc.verifyEqual(n(end-1) * tc.P.dt, c(3), 'AbsTol', 0.021);
+                end
+            end
+        end
         function bodyMovesTowardGoalWithinSpeedLimit(tc)
             m = tc.mission;
             m.gait = GaitType.TROT;

@@ -21,4 +21,18 @@ A.b_visc = 0.5 * ones(6, 1);              % N m s/rad, joint damping (motor mode
 A.tau_coul = 0.3 * ones(6, 1);            % N m, joint Coulomb friction (motor model)
 A.pay_mass = p.paddle.mass;
 A.pay_com = p.robot.tcp_offset(:) + p.paddle.com(:);   % paddle centre, gripperStator frame
+% CARRY_CUP (armCarry)
+C.home = [0.60; 0; 0.50];                 % m, cup carry position from the base, turned with the reference heading
+                                          % and C.k_pitch of the reference pitch: from a scan over body pitch +-33 deg,
+C.k_pitch = 0.5;                          % at least 28 deg to every joint stop, wrist 0.19 m from the joint 1 axis
+C.kp = [250; 250; 250; 80; 50; 50];       % N m/rad
+C.kd = [24; 24; 24; 7; 3.4; 3.4];         % N m s/rad (half of it doubled the water rise on replayed trots)
+C.l_wrist = 0.0492 + 0.051;               % m, joint 5 to gripperStator along the hand
+C.r_sing = 0.15; C.d_sing = 0.05;         % m, extra IK damping of joints 1 and 5 near the joint 1 axis
+C.qd_max = 3;                             % rad/s, target joint speed limit (Z1 joints: pi)
+C.tau_f = 0.004;                          % s, filter on the acceleration feedforward
+C.t_hold = 0.04;                          % s, longest extrapolation of the 50 Hz reference
+C.pay_mass = p.cup.mass_water + p.cup.mass_cup;
+C.pay_com = p.robot.tcp_offset(:) + [0; 0; p.cup.height / 2 - 0.03];   % as plantParams P.cup.com
+A.carry = C;
 end

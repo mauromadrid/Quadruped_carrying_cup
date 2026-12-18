@@ -1,9 +1,13 @@
-function M = armMass(q, mPay, comPay)
+function [M, B] = armMass(q, mPay, comPay)
 %ARMMASS Z1 joint-space mass matrix (6x6) on a fixed base, without rotors.
 %   Link masses, centres and inertias (about the centre, link frame) from
 %   robot/b2z1.urdf (b2z1Tree); gripper jaw taken as closed; payload mPay
 %   at comPay (gripperStator frame) as a point mass.
 %   M = sum m_k Jv_k' Jv_k + Jw_k' R_k I_k R_k' Jw_k.
+%   B (6x6): coupling to the base motion. On a moving base the joint torques
+%   also carry B * [a; alpha], a = acceleration of the base_link origin minus
+%   gravity, alpha = base angular acceleration, both in base axes:
+%   B = sum Jv_k' m_k [eye(3), -skew(c_k)] + Jw_k' [0, R_k I_k R_k'].
 %#codegen
 off = [0.05 0 0.088 + 0.0585; 0 0 0.045; -0.35 0 0; 0.218 0 0.057; 0.07 0 0; 0.0492 0 0]';
 ax = [3 2 2 2 3 1];
@@ -32,6 +36,7 @@ for k = 1:6
     Rk(:, :, k) = T;
 end
 M = zeros(6, 6);
+B = zeros(6, 6);
 for b = 1:9
     k = min(b, 6);                         % bodies 7-9 ride on link06
     R = Rk(:, :, k);
@@ -43,7 +48,10 @@ for b = 1:9
     end
     v = In(:, b);
     I = [v(1) v(6) v(5); v(6) v(2) v(4); v(5) v(4) v(3)];
-    M = M + m(b) * (Jv' * Jv) + Jw' * (R * I * R') * Jw;
+    IB = R * I * R';
+    M = M + m(b) * (Jv' * Jv) + Jw' * IB * Jw;
+    S = [0 -c(3) c(2); c(3) 0 -c(1); -c(2) c(1) 0];
+    B = B + [m(b) * Jv', Jw' * IB - m(b) * Jv' * S];
 end
 end
 

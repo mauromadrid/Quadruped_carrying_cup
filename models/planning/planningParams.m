@@ -32,6 +32,11 @@ P.shift_horizon = true;                       % crawl: x_ref over the MPC horizo
 P.shift_rate = 100;                           % m/s, max speed of the crawl body shift (0.2 tried with accurate swing feet: still fell on S17)
 P.crawl.tau_shift = 0.12;                     % s, low-pass of the body shift (world-frame offset from p_ref)
 P.crawl.t_start = 0.5;                        % s, body shift before the first liftoff
+% Carrying the cup down stairs: 0.42 s swings, same 0.48 s on four feet. With 0.32 s the
+% front feet dropped at 4.4 m/s going down the stairs, the reaction rolled the
+% body at 2 rad/s and the cup spilled (arm joint 1 at its speed limit).
+P.crawl_cup = P.crawl;
+P.crawl_cup.period = 3.6;  P.crawl_cup.duty = 1 - 0.42 / 3.6;
 P.k_goal = 1.0;                               % 1/s, speed per metre to the goal
 P.a_max = 0.5;                                % m/s^2
 P.scan_yaw = deg2rad(20);                     % scan body-yaw sweep amplitude (coverage study)
@@ -57,6 +62,13 @@ P.never = 1e9;                                % liftoff time meaning "no step pl
 % fun task L1 keep-up (keepUpPlan.m): blade home and strike targets
 A = armTaskParams();
 P.ball = p.ball;
+% cup path (cupPlan.m)
+qh = [0; 1.45; -0.65; -0.8; 0; 0];             % carry posture: joints for the carry position, cup upright
+for i = 1:50
+    qh = armIkStep(qh, A.carry.home(:), eye(3), zeros(3, 1), zeros(3, 1), A.tcp, 2);
+end
+P.cup = struct('home', A.carry.home, 'q_home', qh, 'k_pitch', A.carry.k_pitch, 'w_th', 5, 'w', 5, 't_deploy', 2.5, 't_settle', 0.5, 'tau_d', 2, ...
+    'dt', P.dt, 'g', p.g);                    % w rad/s, times s
 P.keepup = struct('tcp_home', A.tcp_home, 'offset', A.offset', 'apex', 0.35, 'k_xy', 1.0, ...
     'tilt_max', deg2rad(20), 'v_max', 2.0, 'reach', 0.12, 't_min', 0.02);
 dd = Simulink.data.dictionary.open('interfaces.sldd');

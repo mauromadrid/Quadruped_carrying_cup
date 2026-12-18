@@ -20,6 +20,7 @@ arguments
     opts.StateSource (1,:) char {mustBeMember(opts.StateSource, {'GT', 'EKF'})} = 'GT'
     opts.NoiseSeed (1,1) double = -1      % >= 0: sensor noise on with this seed
     opts.CupHeld (1,1) logical = false     % cup with water in the gripper
+    opts.Carry (1,1) logical = true        % with the cup: arm task CARRY_CUP (false: fixed posture)
 end
 cfg = defaultCfg();
 cfg.plant = 'SIM'; cfg.controller = opts.Controller; cfg.planning = 'REAL'; cfg.mission = opts.Mission;
@@ -67,6 +68,7 @@ if strcmp(opts.Mission, 'STUB')
     m.gait = GaitType.(gait);
     m.goal_pose = [goalX; 0; 0.55; opts.GoalYaw];
     m.speed_scale = 1;
+    if opts.CupHeld && opts.Carry, m.ee_task = EeTask.CARRY_CUP; end
     load_system('mission_stub');
     in = in.setVariable('S_mission', m, 'Workspace', 'mission_stub');
 end

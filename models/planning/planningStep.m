@@ -28,6 +28,9 @@ if mission.gait == GaitType.TROT
 elseif mission.gait == GaitType.CRAWL
     want = 2;
 end
+if mission.ee_task == EeTask.CARRY_CUP && ~s.cup.ready
+    want = 0;                               % stand until the cup is in its carry position
+end
 if want ~= s.gait
     if s.gait == 0 || want == 0 || ~anySwing(s, t)
         s.gait = want;
@@ -37,8 +40,28 @@ if want ~= s.gait
         end
     end
 end
+% Cup going down stairs: slower swings. Only down: on the climb they moved the
+% steps so that a front knee straightened fully at the first riser.
+slow = mission.ee_task == EeTask.CARRY_CUP && stairs.detected && ...
+    (mission.goal_pose(1:2) - s.p_ref(1:2))' * stairs.direction(:) < -0.2;
+if slow && ~s.slow
+    if s.gait == 2 && t >= s.t0             % already crawling: keep the gait phase
+        tau = (t - s.t0) / P.crawl.period;
+        ph = tau + P.crawl.off(:);
+        if all(ph - floor(ph) < P.crawl_cup.duty)   % no foot in the air or about to lift
+            s.t0 = t - tau * P.crawl_cup.period;
+            s.slow = true;
+        end
+    else
+        s.slow = true;
+    end
+elseif s.gait == 0
+    s.slow = slow;
+end
 if s.gait == 1
     G = P.trot;
+elseif s.slow
+    G = P.crawl_cup;
 else
     G = P.crawl;
 end
@@ -339,6 +362,11 @@ end
 ee = P.tpl.ee;
 ee.task = EeTask.POSTURE;
 ee.q = [1; 0; 0; 0];
+if mission.ee_task == EeTask.CARRY_CUP
+    [ee, s.cup] = cupPlan(s.cup, t, est, s.p_ref, s.v_ref, s.yaw, s.yaw_rate, s.pitch, P.cup, ee);
+else
+    s.cup.init = false;
+end
 if nargin > 6 && mission.mode == MissionMode.TABLE_TENNIS && mission.strike_enable
     % fun task L1: keep the ball bouncing on the paddle (legs stand)
     ee = keepUpPlan(t, ball, est, P.keepup, P.ball);

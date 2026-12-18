@@ -8,6 +8,8 @@ function P = controlWParams()
 %     wrench, with friction cones, normal force and joint torque limits
 %     (forceQp.m)
 P = controlDParams();
+P.u_dn = 0.42;                     % step down: start lowering earlier than D (0.5), for a gentler drop; the foot
+                                   % is still above the start tread when the horizontal motion ends (P.u_xy_dn)
 [m, I_B, comB] = srbdInertia();
 M.n = 10;                          % horizon steps used (<= N_MPC)
 M.dt = 0.03;                       % s, = DT_MPC (planner's x_ref spacing)
