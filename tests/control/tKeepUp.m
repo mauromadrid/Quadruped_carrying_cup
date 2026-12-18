@@ -80,7 +80,9 @@ classdef tKeepUp < matlab.unittest.TestCase
         function ekfTracksFallingBall(tc)
             P = perceptionParams();
             s = ballEkfInit();
-            est = struct('p_WB', [0; 0; 0.546], 'q_WB', [1; 0; 0; 0]);
+            est = Simulink.Bus.createMATLABStruct('RobotStateBus', [], [1 1], ...
+                Simulink.data.dictionary.open('interfaces.sldd'));
+            est.p_WB = [0; 0; 0.546]; est.q_WB = [1; 0; 0; 0];   % no paddle held
             x = [0.67; 0; 1.4; 0.1; 0; 0; 1];
             rng(2);
             [pS, RS] = stereoPose(P.stereo);

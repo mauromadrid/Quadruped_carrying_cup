@@ -17,11 +17,15 @@ arguments
     opts.Start (1,:) double = []           % [x y z yaw] start pose (z = ground under it), default from the scenario
     opts.GoalYaw (1,1) double = 0          % rad, goal heading (mission stub)
     opts.Controller (1,:) char {mustBeMember(opts.Controller, {'D', 'W'})} = 'D'
+    opts.StateSource (1,:) char {mustBeMember(opts.StateSource, {'GT', 'EKF'})} = 'GT'
+    opts.NoiseSeed (1,1) double = -1      % >= 0: sensor noise on with this seed
 end
 cfg = defaultCfg();
 cfg.plant = 'SIM'; cfg.controller = opts.Controller; cfg.planning = 'REAL'; cfg.mission = opts.Mission;
 cfg.stopTime = stopTime;
 cfg.perception = opts.Perception; cfg.env = opts.Env;
+cfg.stateSource = opts.StateSource;
+if opts.NoiseSeed >= 0, cfg.noise = true; cfg.seed = opts.NoiseSeed; end
 if ~isempty(opts.Start)
     cfg.scenario.start_pose = opts.Start(:);
 end
@@ -31,6 +35,7 @@ end
 % (stamp in work/), 'force' always rebuilds (about 2 min), 'off' never.
 if ~strcmp(opts.Rebuild, 'off')
     mdls = {['control_' opts.Controller], 'planning'};
+    if strcmp(opts.StateSource, 'EKF'), mdls{end + 1} = 'estimation'; end
     if strcmp(opts.Perception, 'REAL'), mdls{end + 1} = 'perception'; end
     if strcmp(opts.Mission, 'REAL'), mdls{end + 1} = 'mission'; end
     for k = 1:numel(mdls)
@@ -45,6 +50,9 @@ end
 in = makeSimInput(cfg);
 in = in.setBlockParameter(['b2z1_top/Control/' opts.Controller], 'SimulationMode', 'Accelerator') ...
        .setBlockParameter('b2z1_top/Planning/REAL', 'SimulationMode', 'Accelerator');
+if strcmp(opts.StateSource, 'EKF')
+    in = in.setBlockParameter('b2z1_top/StateSource/EKF', 'SimulationMode', 'Accelerator');
+end
 if strcmp(opts.Perception, 'REAL')
     in = in.setBlockParameter('b2z1_top/Perception/REAL', 'SimulationMode', 'Accelerator');
 end

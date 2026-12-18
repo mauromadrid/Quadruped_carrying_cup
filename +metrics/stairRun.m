@@ -19,7 +19,9 @@ function r = stairRun(run, env, opts)
 %           over the flight, opts.Inset inside its first riser and last nosing
 %           (pitch positive nose up), both in rad.
 %   STR-09  r.timePerRiser: time for the base to travel from the first riser
-%           face to the last nosing, divided by n - 1 (NaN if not done).
+%           face to the last nosing (going down: the reverse), divided by n - 1
+%           (NaN if not done). STR-08 pitch is compared with -slope when the
+%           base faces down the flight.
 %   STR-10  r.armContact: any arm or gripper contact.
 %   r.pass.must / r.pass.should: STR-04, 05, 07, 08, 10 (the G3 set) at the
 %   Must / Should levels; STR-09 is reported, not part of pass.
@@ -79,10 +81,16 @@ xb = g.state.p_WB(:, 1);
 onFlight = xb >= xr(1) + opts.Inset & xb <= xr(end) - opts.Inset;
 r.maxRoll = max(abs(roll));
 r.maxPitchErr = 0;
-if any(onFlight), r.maxPitchErr = max(abs(pitch(onFlight) - slope)); end
+% facing down the flight (base x along -x) the expected pitch is nose down
+yawB = atan2(2 * (qw(:, 1) .* qw(:, 4) + qw(:, 2) .* qw(:, 3)), 1 - 2 * (qw(:, 3) .^ 2 + qw(:, 4) .^ 2));
+slopeB = slope * sign(cos(yawB));
+if any(onFlight), r.maxPitchErr = max(abs(pitch(onFlight) - slopeB(onFlight))); end
 
 % STR-09 ---------------------------------------------------------------
 i0 = find(xb >= xr(1), 1); i1 = find(xb >= xr(end), 1);
+if ~isempty(i0) && xb(1) > xr(end)          % going down: last nosing first
+    i0 = find(xb <= xr(end), 1); i1 = find(xb <= xr(1), 1);
+end
 r.timePerRiser = NaN;
 if ~isempty(i0) && ~isempty(i1) && nS > 1
     r.timePerRiser = (t(i1) - t(i0)) / (nS - 1);

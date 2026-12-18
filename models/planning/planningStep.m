@@ -150,6 +150,7 @@ rateScan = P.scan_yaw * s.scan_amp * w * cos(w * s.t_scan);
 
 % crawl: shift the body over the support triangle of the next swing leg
 shiftGoal = zeros(2, 1);
+comOff = est.com_W(1:2) - est.p_WB(1:2);
 if s.gait == 2
     [~, j] = min(s.t_lo - t + 1e6 * (s.t_lo < t & s.t_td < t));
     for i = 1:4
@@ -168,7 +169,6 @@ if s.gait == 2
     % aim the centre of mass, not the base, at the centroid: on the stairs the
     % body pitches nose up and the CoM (arm on top) sits behind the base, so
     % the front feet unloaded and one slipped off its tread
-    comOff = est.com_W(1:2) - est.p_WB(1:2);
     shiftGoal = G.shift * (c - s.p_ref(1:2) - comOff);
 end
 dsh = (shiftGoal - s.shift) * min(dt / G.tau_shift, 1);
@@ -203,6 +203,12 @@ for i = 1:4
     % drifted 24 cm sideways and rolled 27 deg). Position error is corrected by
     % the body controller and through the Raibert velocity term.
     pb = est.p_WB(1:2) + est.v_WB(1:2) * dtd;
+    if s.gait == 2 && P.fh_crawl_ref
+        % crawl: hips from the reference without its sway shift; from the
+        % measured body a lateral lag put each foot further under the body
+        % and the sway grew until W rolled over (flat, 4 s)
+        pb = s.p_ref(1:2) + s.v_ref(1:2) * dtd;
+    end
     if stairs.detected && P.fh_stairs_ref
         % along the flight, from the reference (the crawl sway moved the
         % measured body +-10 cm and the target jumped between treads)
@@ -221,6 +227,33 @@ for i = 1:4
     pxy = pb + Rtd * pn + s.v_ref(1:2) * tst / 2 + P.k_raibert * vErr;
     [zg, pxy] = stairTerrain(pxy, stairs, mNos, P.m_riser, fwdBias, s.z0);
     inSwing = t >= s.t_lo(i) && t < s.t_td(i);
+    if ~inSwing
+        s.lo_xy(:, i) = est.p_feet(1:2, i);   % where the foot stands before its swing
+    end
+    if stairs.detected && s.gait == 2 && fwdBias ~= 0 && P.fh_one_tread
+        % crawl on the flight: every swing from a tread goes exactly one tread
+        % up (down), to its middle. A front foot that fell just short of a
+        % riser stayed on its tread and then had to jump two (15 rad/s calf);
+        % feet land ~6 cm past the target, so a target clamped at a margin
+        % left 3 cm to the riser.
+        % zone from the position, with the current model (zone numbers shift
+        % when the perceived flight grows, seen from the top landing)
+        jc = stairZone(s.lo_xy(:, i), stairs); jr = stairZone(pxy, stairs);
+        nS = double(stairs.n_steps);
+        jt = jr;
+        if fwdBias > 0
+            if jr > jc + 1 || (jr <= jc && jc >= 1 && jc < nS)
+                jt = jc + 1;
+            end
+        else
+            if jr < jc - 1 || (jr >= jc && jc >= 1 && jc < nS)
+                jt = jc - 1;
+            end
+        end
+        if jt ~= jr || (jt >= 1 && jt < nS)
+            [zg, pxy] = stairTerrain(zoneMid(pxy, jt, stairs, mNos, P.m_riser), stairs, mNos, P.m_riser, 0, s.z0);
+        end
+    end
     if stairs.detected && P.fh_hold_swing && inSwing && s.td_held(i)
         pxy = s.p_td(1:2, i); zg = s.p_td(3, i) - P.r_foot;
     end
@@ -269,9 +302,38 @@ qp = [cos(-s.pitch / 2); 0; sin(-s.pitch / 2); 0];       % nose up = negative ro
 body.q_now = quatMul(body.q_now, qp);
 body.v_now = s.v_ref;
 body.w_now = [0; 0; s.yaw_rate + rateScan];
+% crawl: the horizon carries the body shift ahead of each coming swing
+% (controller W's MPC), the same rule as s.shift stepped at DT_MPC
+sh = s.shift;
 for k = 1:P.n_mpc
     tk = (k - 1) * P.dt_mpc;
-    body.x_ref(:, k) = [0; -s.pitch; yb + (s.yaw_rate + rateScan) * tk; pNow + s.v_ref * tk; 0; 0; s.yaw_rate; s.v_ref];
+    pk = s.p_ref + s.v_ref * tk;
+    if s.gait == 2 && k > 1 && P.shift_horizon
+        jk = 0;
+        for la = 0:0.04:0.6
+            for i = 1:4
+                if jk == 0 && legSwingAt(t + tk + la, i, s, G)
+                    jk = i;
+                end
+            end
+        end
+        if jk > 0
+            ck = zeros(2, 1);
+            for i = 1:4
+                if i ~= jk
+                    ck = ck + est.p_feet(1:2, i) / 3;
+                end
+            end
+            gk = G.shift * (ck - s.p_ref(1:2) - comOff);
+            dk = (gk - sh) * min(P.dt_mpc / G.tau_shift, 1);
+            if norm(dk) > P.shift_rate * P.dt_mpc
+                dk = dk * (P.shift_rate * P.dt_mpc / norm(dk));
+            end
+            sh = sh + dk;
+        end
+    end
+    pk(1:2) = pk(1:2) + sh;
+    body.x_ref(:, k) = [0; -s.pitch; yb + (s.yaw_rate + rateScan) * tk; pk; 0; 0; s.yaw_rate; s.v_ref];
 end
 
 ee = P.tpl.ee;
@@ -294,6 +356,37 @@ a0 = 0.5 * (st.nosing(1:2, 1, 1) + st.nosing(1:2, 2, 1))' * u;
 a1 = 0.5 * (st.nosing(1:2, 1, n) + st.nosing(1:2, 2, n))' * u;
 a = xy(:)' * u;
 b = a > a0 - reach && a < a1 + reach;
+end
+
+function j = stairZone(xy, st)
+% Stair zone of xy: 0 bottom landing, k tread k (past nosing k), n top landing.
+u = st.direction(:);
+a = xy(:)' * u;
+j = 0;
+for k = 1:double(st.n_steps)
+    if a >= 0.5 * (st.nosing(1:2, 1, k) + st.nosing(1:2, 2, k))' * u
+        j = k;
+    end
+end
+end
+
+function xy = zoneMid(xy, j, st, mNos, mRis)
+% xy moved along the flight to the middle of the safe part of zone j.
+u = st.direction(:);
+n = double(st.n_steps);
+a = xy(:)' * u;
+aN = zeros(n, 1);
+for k = 1:n
+    aN(k) = 0.5 * (st.nosing(1:2, 1, k) + st.nosing(1:2, 2, k))' * u;
+end
+if j < 1
+    m = aN(1) - mRis;
+elseif j >= n
+    m = aN(n) + mNos + 0.1;
+else
+    m = 0.5 * (aN(j) + mNos + aN(j + 1) - mRis);
+end
+xy = xy(:) + (m - a) * u;
 end
 
 function q = quatMul(a, b)

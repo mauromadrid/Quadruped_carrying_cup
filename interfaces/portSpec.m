@@ -18,7 +18,7 @@ sig = {
     'scenario',    'ScenarioBus',      'TS_CTRL', 'scenario',   1e6
     'faults',      'FaultBus',         'TS_CTRL', '',           0
     'cmd',         'ActuatorCmdBus',   'TS_CTRL', 'cmd',        1
-    'sensors',     'SensorBus',        'TS_CTRL', '',           0
+    'sensors',     'SensorBus',        'TS_CTRL', 'sensors',    1   % logged for estimator replays (decision 2026-12-17)
     'lidar_f',     'LidarFrameBus',    'TS_MAP',  '',           0
     'lidar_r',     'LidarFrameBus',    'TS_MAP',  '',           0
     'stereo',      'StereoBus',        'TS_CAM',  '',           0

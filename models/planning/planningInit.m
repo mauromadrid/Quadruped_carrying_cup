@@ -12,6 +12,7 @@ s.z0 = 0;                 % flat ground height (feet at the start)
 s.z_td = zeros(1, 4);      % ground height of each leg's planned touchdown
 s.p_td = zeros(3, 4);       % planned touchdown, held during a swing on stairs
 s.td_held = false(4, 1);    % p_td(:, i) is held for the current swing
+s.lo_xy = zeros(2, 4);      % where each foot stood before its swing
 s.pitch = 0;              % body pitch reference, positive nose up (stairs)
 s.t_scan = 0;            % time in the scan sweep
 s.scan_amp = 0;           % scan sweep amplitude, 0..1

@@ -9,6 +9,10 @@ L = max(r(2)^2 + r(3)^2 - l1^2, 1e-6);
 z = -sqrt(L);
 q1 = atan2(r(3), r(2)) - atan2(z, sy * l1);
 q1 = atan2(sin(q1), cos(q1));
+% hip abduction kept within +-0.6 rad (limit 0.87): a step-down swing ahead of
+% a nose-down body passed near hip height, where q1 swings fast, and the hip
+% hit its limit (W descent, S17)
+q1 = min(max(q1, -0.6), 0.6);
 x = r(1);
 D = (x^2 + z^2 - l2^2 - l3^2) / (2 * l2 * l3);
 D = min(max(D, -1), cos(0.43));      % calf limit -0.43 rad keeps the knee bent

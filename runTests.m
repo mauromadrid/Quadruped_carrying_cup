@@ -1,7 +1,7 @@
 function results = runTests(suite)
 %RUNTESTS One command for the checks: interface compliance, smoke suite, metric unit tests, plant.
 %   results = runTests          % everything (unit + interfaces + smoke + plant)
-%   results = runTests('unit')  % metrics, control and perception unit tests (~2 min)
+%   results = runTests('unit')  % metrics, control, perception and estimation unit tests (~2 min)
 %   results = runTests('interfaces')
 %   results = runTests('smoke')
 %   results = runTests('plant')  % G1 plant: 10 s stand, NFR-01, NFR-02 (~2 min)
@@ -18,7 +18,7 @@ root = fileparts(mfilename('fullpath'));
 if isempty(which('portSpec'))
     setupProject();
 end
-folders = struct('unit', {{fullfile(root, 'tests', 'metrics'), fullfile(root, 'tests', 'control'), fullfile(root, 'tests', 'perception')}}, ...
+folders = struct('unit', {{fullfile(root, 'tests', 'metrics'), fullfile(root, 'tests', 'control'), fullfile(root, 'tests', 'perception'), fullfile(root, 'tests', 'estimation')}}, ...
     'interfaces', fullfile(root, 'tests', 'interfaces'), ...
     'smoke', fullfile(root, 'tests', 'smoke'), ...
     'plant', fullfile(root, 'tests', 'plant'), 'walk', fullfile(root, 'tests', 'walk'));

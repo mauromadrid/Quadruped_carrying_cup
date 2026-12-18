@@ -90,6 +90,10 @@ P.ball = p.ball;
 P.paddle = p.paddle;
 P.stereo = p.sensors.stereo;
 P.dt_ctrl = 0.002;                                 % TS_CTRL
+% Proprioceptive sensor noise (sensorNoise.m); on and seed are per run (RT)
+P.noise = p.sensors.noise;
+P.noise_on = false;
+P.noise_seed = 0;
 P.dt_ball = 0.01;                                  % TS_BALL
 P.paddle_held = false;                             % per run (plantRun fun.paddle)
 

@@ -53,6 +53,33 @@ classdef tStairRun < matlab.unittest.TestCase
             tc.verifyTrue(r.pass.should);
         end
 
+        function descentFacingDown(tc)
+            % base going down (x 3.0 -> 0.5), yawed by pi and pitched nose down
+            xr = tc.env.x0(2:7)';
+            run = tc.makeRun(xr(1:4) + 0.14);
+            g = run.gt; t = g.t;
+            g.state.p_WB(:, 1) = 3.0 - 0.25 * t;
+            slope = atan(0.17 / 0.28);
+            qYaw = [0 0 0 1];                                   % yaw pi
+            qP = [cos(-slope / 2), 0, sin(-slope / 2), 0];      % nose up about the body y
+            % yaw pi then the same body rotation: the nose now points down the flight
+            q = [qYaw(1) * qP(1) - qYaw(2:4) * qP(2:4)', qYaw(1) * qP(2:4) + qP(1) * qYaw(2:4) + cross(qYaw(2:4), qP(2:4))];
+            g.state.q_WB = repmat(q, numel(t), 1);
+            run.gt = g;
+            r = metrics.stairRun(run, tc.env);
+            % pitch about the body y is unchanged, the flight seen from the base
+            % slopes down: the error is twice the slope
+            tc.verifyEqual(r.maxPitchErr, 2 * slope, 'AbsTol', 1e-6);
+            tc.verifyEqual(r.timePerRiser, (xr(6) - xr(1)) / 0.25 / 5, 'AbsTol', 0.02);
+            % nose down facing down the flight: no error
+            qP = [cos(slope / 2), 0, sin(slope / 2), 0];
+            q = [qYaw(1) * qP(1) - qYaw(2:4) * qP(2:4)', qYaw(1) * qP(2:4) + qP(1) * qYaw(2:4) + cross(qYaw(2:4), qP(2:4))];
+            g.state.q_WB = repmat(q, numel(t), 1);
+            run.gt = g;
+            r = metrics.stairRun(run, tc.env);
+            tc.verifyEqual(r.maxPitchErr, 0, 'AbsTol', 1e-6);
+        end
+
         function footNearNosingFails(tc)
             xr = tc.env.x0(2:7)';
             r = metrics.stairRun(tc.makeRun([xr(1) + 0.03, xr(2:4) + 0.14]), tc.env);

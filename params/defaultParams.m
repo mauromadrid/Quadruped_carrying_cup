@@ -1,4 +1,4 @@
-﻿function params = defaultParams()
+function params = defaultParams()
 %DEFAULTPARAMS Physical and test parameters shared by models, tests and +metrics.
 %   Values marked PLACEHOLDER are set properly by their owner agent (mostly
 %   the Plant agent at G1 from the B2/Z1 URDF). Requirement numbers refer to
@@ -32,6 +32,21 @@ params.sensors.l2 = struct('fov_pol', deg2rad(96), ...  % dome half-angle from t
 params.sensors.stereo = struct('xyz', [0.40 0 0.24], 'pitch_up', deg2rad(40), ...
     'hfov', deg2rad(110), 'vfov', deg2rad(70), 'r_max', 6, ...
     'ball_sigma0', 0.002, 'ball_sigma_r', 0.003, 'ball_dropout', 0.05, 'ball_latency', 0.045);
+
+% Proprioceptive sensor noise (set R, cfg.noise; estimator design doc,
+% Noise model). Body and cup IMU: Bosch BMI088 as a stand-in for the B2's
+% unpublished IMU (flyer: accel 230 ug/sqrt(Hz), gyro 0.014 deg/s/sqrt(Hz));
+% bias random walks, turn-on biases, encoder and foot-force noise ASSUMED.
+params.sensors.noise = struct( ...
+    'acc_nd', 230e-6 * 9.80665, ...      % m/s^2/sqrt(Hz), accelerometer white noise density
+    'gyro_nd', deg2rad(0.014), ...       % rad/s/sqrt(Hz), gyro white noise density
+    'acc_rw', 1e-3, ...                  % m/s^2/sqrt(s), accelerometer bias random walk (ASSUMED)
+    'gyro_rw', 1e-5, ...                 % rad/s/sqrt(s), gyro bias random walk (ASSUMED)
+    'acc_b0', 0.05, ...                  % m/s^2, turn-on accelerometer bias, 1 sigma (ASSUMED)
+    'gyro_b0', 5e-3, ...                 % rad/s, turn-on gyro bias, 1 sigma (ASSUMED)
+    'enc', 1e-3, ...                     % rad, joint encoder angle (ASSUMED)
+    'enc_vel', 0.02, ...                 % rad/s, joint velocity (ASSUMED)
+    'force', 5);                         % N, foot force (ASSUMED)
 
 % Fun task: table-tennis ball and paddle (requirements 1.6, contracts 5.3).
 % Ball: point mass, quadratic drag kd = rho Cd A / (2 m), no spin. Paddle:

@@ -25,6 +25,7 @@ classdef tLegKinematics < matlab.unittest.TestCase
             for n = 1:50
                 i = randi(4);
                 q = [0.3 * randn; 0.8 + 0.4 * randn; -1.5 + 0.4 * randn];
+                if abs(q(1)) > 0.6, continue, end   % legIK keeps the hip abduction within +-0.6 rad
                 tc.verifyEqual(legFK(legIK(legFK(q, i), i), i), legFK(q, i), 'AbsTol', 1e-9);
             end
         end

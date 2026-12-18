@@ -1,10 +1,13 @@
 function s = plantSensors(t, q, qd, tau_motor, imu, fc, cup, P)
 %PLANTSENSORS Build SensorBus from the Simscape measurements (ideal sensors;
 %   noise and dropouts are added later from FaultBus / cfg.noise).
+%   With P.noise_on (cfg.noise), sensorNoise adds IMU white noise and bias
+%   random walk, encoder and foot-force noise, seeded by P.noise_seed.
 %   imu = [Q_WI(4); a_W(3); w_W(3)] of imu_link, fc = foot contact forces
 %   [3x4] flattened, FR FL RR RL, cup = [Q;p;v;w;a] of the cup frame (the cup
 %   IMU sits on the gripper at the cup frame).
 %#codegen
+persistent n
 s = P.sensor0;
 s.t = t;
 s.valid = true;
@@ -21,6 +24,12 @@ s.holding = P.cup.held;
 Rc = quatToR(cup(1:4));
 s.cup_imu_acc = Rc' * (cup(14:16) - [0; 0; -P.g]);
 s.cup_imu_gyro = Rc' * cup(11:13);
+if P.noise_on
+    if isempty(n)
+        n = sensorNoiseInit(P.noise_seed, P.noise);
+    end
+    [s, n] = sensorNoise(s, n, P.noise, P.dt_ctrl);
+end
 end
 
 function R = quatToR(qt)

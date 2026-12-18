@@ -28,6 +28,7 @@ P.trot.shift = 0;     P.trot.tau_shift = 0.12;  P.trot.t_start = 0.04;   % same 
 P.crawl.period = 3.2; P.crawl.duty = 0.9; P.crawl.off = [0 0.5 0.25 0.75];   % 0.32 s swings, 0.48 s on four feet between them to shift the body (longer swings fell on the stairs)
 P.crawl.apex = 0.10;  P.crawl.vmax = 0.06;
 P.crawl.shift = 0.8;                          % fraction of the way to the support-triangle centroid
+P.shift_horizon = true;                       % crawl: x_ref over the MPC horizon carries the coming body shifts
 P.shift_rate = 100;                           % m/s, max speed of the crawl body shift (0.2 tried with accurate swing feet: still fell on S17)
 P.crawl.tau_shift = 0.12;                     % s, low-pass of the body shift (world-frame offset from p_ref)
 P.crawl.t_start = 0.5;                        % s, body shift before the first liftoff
@@ -45,6 +46,8 @@ P.stair_reach = 0.6;                          % m, stair stride used from this f
 P.m_nosing = 0.07;                            % m, foothold centre past a nosing (STR-04 >= 4/6 cm + margin)
 P.m_nosing_dn = 0.12;                        % m, nosing margin going down (feet land past the target)
 P.m_riser = 0.07;                             % m, foothold centre short of a riser face (STR-04 >= 2/3 cm + foot radius)
+P.fh_one_tread = true;                        % crawl up stairs: each swing from a tread goes exactly one tread up
+P.fh_crawl_ref = true;                        % crawl: footholds from the reference hips (not the swaying measured body)
 P.fh_stairs_ref = false;                      % on stairs, foothold position along the flight from the reference body, not the swaying measured one
 P.fh_hold_swing = false;                      % on stairs, hold each swing's foothold from its liftoff (no retarget across a riser)
 P.k_raibert = 0.2;                           % s, velocity-error foothold gain
@@ -63,6 +66,9 @@ P.tpl.body = Simulink.Bus.createMATLABStruct('BodyRefBus', [], [1 1], dd);
 P.tpl.ee = Simulink.Bus.createMATLABStruct('EeRefBus', [], [1 1], dd);
 P.tpl.post = Simulink.Bus.createMATLABStruct('PostureRefBus', [], [1 1], dd);
 P.q_stand = p.robot.q_stand(:);
+% arm held 3 deg off its joint2/joint3 stops (resting on them counted as limit hits, STR-07)
+P.q_stand(14) = max(P.q_stand(14), 0.05);
+P.q_stand(15) = min(P.q_stand(15), -0.05);
 P.n_mpc = size(P.tpl.body.x_ref, 2);
 P.dt_mpc = 0.03;
 end

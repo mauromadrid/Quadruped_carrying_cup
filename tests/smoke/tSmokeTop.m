@@ -5,7 +5,8 @@ classdef tSmokeTop < matlab.unittest.TestCase
 
     properties (Constant)
         LogNames = {'scenario', 'cmd', 'gt', 'est', 'cup_est', 'stairs', 'objects', ...
-            'ball', 'mission', 'gait', 'footholds', 'ee_ref', 'diag'};
+            'ball', 'mission', 'gait', 'footholds', 'ee_ref', 'diag', ...
+            'sensors'};   % SensorBus at full rate, for estimator replays (decisions.md 2026-12-17)
     end
 
     methods (Test)

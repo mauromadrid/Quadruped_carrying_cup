@@ -19,7 +19,7 @@ M.g = 9.81;
 M.mu = 0.4;
 M.fz_max = 900;                    % N per foot
 % weights on [rpy; p; omega; v] (Di Carlo 2018 style, scaled to 80 kg)
-M.Q = [40; 40; 10; 20; 20; 80; 1; 1; 0.5; 2; 2; 1];
+M.Q = [120; 40; 10; 20; 60; 80; 1; 1; 0.5; 2; 2; 1];   % roll and lateral raised for the crawl (S17 rolled 12 deg)
 M.R = 1e-5;
 M.R_swing = 1;                      % penalty holding swinging feet's forces at ~0
 M.max_iter = 200;

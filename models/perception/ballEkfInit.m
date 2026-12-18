@@ -8,4 +8,7 @@ s.t_meas = -1;         % capture time of the last detection
 s.z_last = zeros(3, 1);
 s.n_meas = 0;          % detections since the last (re)start
 s.n_bounces = 0;
+s.t_hit = -1;          % capture time of the last modelled hit
+s.pad = zeros(14, 12); % blade states, newest last (ballEkf paddleState)
+s.base = zeros(8, 12);  % base poses [t; p; q], newest last
 end

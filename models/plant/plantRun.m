@@ -1,4 +1,4 @@
-function RT = plantRun(scn, held, stopOnFall, fun)
+function RT = plantRun(scn, held, stopOnFall, fun, noise)
 %PLANTRUN Per-run values of the plant, from the run's ScenarioBus values.
 %   RT = plantRun(scn, held) is passed to b2z1_plant as its model argument
 %   RT, so a run can change terrain, friction, payload, start pose or cup
@@ -12,6 +12,7 @@ arguments
     held (1,1) logical = false
     stopOnFall (1,1) logical = true   % end the run at the first fall (metrics.fallFlags)
     fun (1,1) struct = struct('paddle', false, 'ball_t0', Inf)   % fun task: paddle in the gripper, ball dropped at ball_t0 (s)
+    noise (1,1) struct = struct('on', false, 'seed', 0)          % sensor noise (cfg.noise) and its seed (sensorNoise.m)
 end
 if ~isstruct(scn)
     cfg = defaultCfg();
@@ -30,6 +31,8 @@ RT.mu = scn.mu;                                    % static = dynamic friction
 RT.start_xyz = scn.start_pose(1:3)';               % ground point under base_link
 RT.start_yaw = scn.start_pose(4);
 RT.held = double(held);
+RT.noise_on = double(noise.on);
+RT.noise_seed = double(noise.seed);
 RT.cup_mass = P.cup.mass * scn.payload_scale * RT.held;
 RT.cup_com = P.cup.com' * RT.held;
 RT.cup_moi = P.cup.moi * scn.payload_scale * RT.held;
