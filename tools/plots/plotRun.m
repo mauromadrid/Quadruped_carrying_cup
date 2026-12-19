@@ -5,12 +5,17 @@ function figs = plotRun(which, opts)
 %   plotRun(file)               that file (openRun('list') shows what is there)
 %   plotRun(.., 'Groups', {'base', 'legTorques'})   only these plots
 %   plotRun(.., 'Save', true)   also as PNG in results/plots/<run>/
+%   plotRun(.., 'Time', [20 26.4])   only these seconds, axes fitted to them, with
+%                               the time each leg swings shaded (PNG: <plot>_20-26.4s)
 %   plotRun(.., 'Replay', true) a run on ground truth has no estimate: run the
 %                               base filter offline on its sensors with noise
 %
 %   Groups: base, legAngles, legSpeeds, arm, legTorques, armTorques, feet, hand,
 %   cup (if carried), ball (if in play), error (estimate minus truth, with the
 %   filter's own 3-sigma band; only with an estimate).
+%   Tracking errors, commanded minus ground truth: baseErr, legAnglesErr,
+%   legSpeedsErr, armErr, legTorquesErr, armTorquesErr, handErr. Each title has
+%   the RMS and the largest error; rare spikes over twice the rest leave the axis.
 %   Blue = ground truth, orange = estimated or measured, green = commanded.
 %   The time axes of a figure zoom together.
 arguments
@@ -19,14 +24,24 @@ arguments
     opts.Save (1,1) logical = false
     opts.Visible (1,1) logical = true
     opts.Replay (1,1) logical = false
+    opts.Time (1,:) double = []
 end
 [run, info, ~, file] = openRun(which);
 [~, base] = fileparts(file);
 D = prepare(run, info, opts.Replay);
 D.title = strrep(base, '_', ' ');
+suffix = '';
+if ~isempty(opts.Time)
+    assert(numel(opts.Time) == 2 && opts.Time(2) > opts.Time(1), 'Time is [start end] in s');
+    suffix = sprintf('_%g-%gs', opts.Time);
+end
 
 all_ = {'base', @plotBase; 'legAngles', @plotLegAngles; 'legSpeeds', @plotLegSpeeds; 'arm', @plotArm; ...
-    'legTorques', @plotLegTorques; 'armTorques', @plotArmTorques; 'feet', @plotFeet; 'hand', @plotHand};
+    'legTorques', @plotLegTorques; 'armTorques', @plotArmTorques; 'feet', @plotFeet; 'hand', @plotHand; ...
+    'legAnglesErr', @plotLegAnglesErr; 'legSpeedsErr', @plotLegSpeedsErr; 'armErr', @plotArmErr; ...
+    'legTorquesErr', @plotLegTorquesErr; 'armTorquesErr', @plotArmTorquesErr};
+if isfield(run, 'body_ref'), all_(end+1, :) = {'baseErr', @plotBaseErr}; end
+if hasHandRef(run), all_(end+1, :) = {'handErr', @plotHandErr}; end
 if any(run.gt.cup.active), all_(end+1, :) = {'cup', @plotCup}; end
 if isfield(run, 'ball') && any(run.ball.tracking), all_(end+1, :) = {'ball', @plotBall}; end
 if D.hasEst, all_(end+1, :) = {'error', @plotError}; end
@@ -43,11 +58,15 @@ for k = 1:size(all_, 1)
     all_{k, 2}(D);
     ax = findobj(figs(k), 'Type', 'axes');
     linkaxes(ax, 'x');
-    xlim(ax(1), [D.t(1) D.t(end)]);
+    if isempty(opts.Time)
+        xlim(ax(1), [D.t(1) D.t(end)]);
+    else
+        zoomTo(ax, opts.Time, D);
+    end
     if opts.Save
         out = fullfile(projectRoot(), 'results', 'plots', base);
         if ~isfolder(out), mkdir(out); end
-        exportgraphics(figs(k), fullfile(out, [all_{k, 1} '.png']), 'Resolution', 150);
+        exportgraphics(figs(k), fullfile(out, [all_{k, 1} suffix '.png']), 'Resolution', 150);
     end
 end
 if opts.Visible && ~batchStartupOptionUsed
@@ -190,7 +209,7 @@ end
 function plotHand(D)
 tl = layout(D, 2, 3, 'Gripper position and speed');
 xyz = 'xyz';
-on = isfield(D.run, 'ee_ref') && any(D.run.ee_ref.p(:) ~= 0);
+on = hasHandRef(D.run);
 pe = zeros(0, 3); ve = zeros(0, 3);
 if D.full, pe = D.est.p_tcp; ve = D.est.twist_tcp(D.est.t > D.t(1) + 0.1, :); end
 for j = 1:3
@@ -265,6 +284,130 @@ lg = legend(h, {'error', 'filter''s own 3-sigma band'}, 'Orientation', 'horizont
 lg.Layout.Tile = 'south';
 end
 
+% --- tracking errors: commanded minus ground truth ---------------------------
+function plotBaseErr(D)
+tl = layout(D, 3, 3, 'Body tracking error: reference minus ground truth');
+R = D.run.body_ref; xyz = 'xyz'; rpy = {'roll', 'pitch', 'yaw'};
+ang = euler(R.q_now) - at(D, euler(D.G.q_WB), R.t);
+ang = mod(ang + 180, 360) - 180;
+for j = 1:3
+    nexttile(tl, j); errLine(R.t, 100 * (R.p_now(:, j) - at(D, D.G.p_WB(:, j), R.t)), ['position ' xyz(j)], 'cm');
+    nexttile(tl, 3 + j); errLine(R.t, ang(:, j), rpy{j}, 'deg');
+    nexttile(tl, 6 + j); errLine(R.t, 100 * (R.v_now(:, j) - at(D, D.G.v_WB(:, j), R.t)), ['velocity ' xyz(j)], 'cm/s');
+end
+end
+
+function plotLegAnglesErr(D)
+legErr(D, 'Leg joint angle error: commanded minus ground truth', rad2deg(D.run.cmd.q_des - at(D, D.G.q, D.run.cmd.t)), 'deg');
+end
+
+function plotLegSpeedsErr(D)
+legErr(D, 'Leg joint speed error: commanded minus ground truth', D.run.cmd.qd_des - at(D, D.G.qd, D.run.cmd.t), 'rad/s');
+end
+
+function plotLegTorquesErr(D)
+legErr(D, 'Leg joint torque error: commanded (before limits) minus applied', D.tauCmd - at(D, D.run.gt.tau_applied, D.run.cmd.t), 'N m');
+end
+
+function legErr(D, name, e, unit)
+tl = layout(D, 4, 3, name);
+for j = 1:12
+    nexttile(tl, j); errLine(D.run.cmd.t, e(:, j), [D.leg{ceil(j / 3)} ' ' D.part{mod(j - 1, 3) + 1}], unit);
+end
+end
+
+function plotArmErr(D)
+tl = layout(D, 4, 3, 'Arm joint errors: commanded minus ground truth');
+C = D.run.cmd;
+ea = rad2deg(C.q_des - at(D, D.G.q, C.t)); es = C.qd_des - at(D, D.G.qd, C.t);
+for j = 1:6
+    nexttile(tl, j); errLine(C.t, ea(:, 12 + j), sprintf('arm joint %d angle', j), 'deg');
+    nexttile(tl, 6 + j); errLine(C.t, es(:, 12 + j), sprintf('arm joint %d speed', j), 'rad/s');
+end
+end
+
+function plotArmTorquesErr(D)
+tl = layout(D, 2, 3, 'Arm joint torque error: commanded (before limits) minus applied');
+e = D.tauCmd - at(D, D.run.gt.tau_applied, D.run.cmd.t);
+for j = 1:6
+    nexttile(tl, j); errLine(D.run.cmd.t, e(:, 12 + j), sprintf('arm joint %d', j), 'N m');
+end
+end
+
+function plotHandErr(D)
+tl = layout(D, 2, 3, 'Gripper tracking error: reference minus ground truth');
+R = D.run.ee_ref; xyz = 'xyz';
+on = double(any(R.p ~= 0, 2)); on(on == 0) = NaN;      % no reference yet: no error
+for j = 1:3
+    nexttile(tl, j); errLine(R.t, 100 * on .* (R.p(:, j) - at(D, D.G.p_tcp(:, j), R.t)), ['position ' xyz(j)], 'cm');
+    nexttile(tl, 3 + j); errLine(R.t, 100 * on .* (R.twist(:, j) - at(D, D.G.twist_tcp(:, j), R.t)), ['velocity ' xyz(j)], 'cm/s');
+end
+end
+
+function y = at(D, x, t)
+% Ground truth at the sample times of the command.
+y = interp1(D.t(:), x, t(:), 'linear', 'extrap');
+end
+
+function on = hasHandRef(run)
+on = isfield(run, 'ee_ref') && any(run.ee_ref.p(:) ~= 0);
+end
+
+function errLine(t, e, name, unit)
+yline(0, 'Color', [0.6 0.6 0.6]); hold on
+plot(t, e, 'Color', violet(), 'LineWidth', 1);
+use = e(t > t(1) + 0.1 & ~isnan(e));                  % without the start transient
+if isempty(use), tag(name, unit); return, end
+tag(sprintf('%s: RMS %.2g, max %.2g', name, rms(use), max(abs(use))), unit);
+m = max(abs(use)); typical = prctile(abs(use), 99.8);
+if m > 2 * typical, m = typical; end                  % rare spikes (foot impacts) may leave the plot
+if m > 0, ylim(1.15 * m * [-1 1]); end
+end
+
+function zoomTo(ax, T, D)
+% Show only T, fit each axis to what is visible, shade the swing of the leg
+% named in the title (other plots: dotted lines at every touchdown).
+st = [];
+if isfield(D.run, 'gait')
+    st = interp1(D.run.gait.t(:), double(D.run.gait.stance), D.t(:), 'previous', 'extrap') > 0.5;
+end
+xlim(ax(1), T);
+for a = reshape(ax, 1, [])
+    lo = inf; hi = -inf;
+    for l = findobj(a, 'Type', 'line')'
+        x = l.XData; y = l.YData(x >= T(1) & x <= T(2));
+        if any(isfinite(y)), lo = min(lo, min(y)); hi = max(hi, max(y)); end
+    end
+    if isfinite(lo) && hi > lo && isempty(a.YTickLabel(strcmp(a.YTickLabel, 'air')))
+        ylim(a, [lo hi] + 0.08 * (hi - lo) * [-1 1]);
+    end
+    name = extractBefore([char(a.Title.String) ': RMS '], ': RMS ');
+    if ~strcmp(name, a.Title.String)                  % tracking error: numbers of this window
+        l = findobj(a, 'Type', 'line'); y = l(1).YData(l(1).XData >= T(1) & l(1).XData <= T(2)); y = y(isfinite(y));
+        if ~isempty(y), a.Title.String = sprintf('%s: RMS %.2g, max %.2g', name, rms(y), max(abs(y))); end
+    end
+    if isempty(st), continue, end
+    hold(a, 'on');
+    leg = find(cellfun(@(n) startsWith(a.Title.String, [n ' ']), D.leg), 1);
+    if isempty(leg)
+        for i = 1:4
+            td = D.t(find(st(2:end, i) & ~st(1:end-1, i)) + 1);
+            for x = reshape(td(td > T(1) & td < T(2)), 1, [])
+                xline(a, x, ':', 'Color', [0.55 0.55 0.55], 'HandleVisibility', 'off');
+            end
+        end
+    else
+        up = D.t(find(~st(2:end, leg) & st(1:end-1, leg)) + 1);
+        for x = reshape(up(up < T(2)), 1, [])
+            dn = D.t(find(D.t(:) > x & st(:, leg), 1));
+            if ~isempty(dn) && dn > T(1)
+                xregion(a, x, dn, 'FaceColor', [0.5 0.5 0.5], 'FaceAlpha', 0.15, 'HandleVisibility', 'off');
+            end
+        end
+    end
+end
+end
+
 % --- drawing ---------------------------------------------------------------
 function tl = layout(D, m, n, name)
 tl = tiledlayout(m, n, 'TileSpacing', 'compact', 'Padding', 'compact');
@@ -314,6 +457,7 @@ end
 
 function c = blue(), c = [37 125 224] / 255; end
 function c = orange(), c = [244 114 48] / 255; end
+function c = violet(), c = [74 58 167] / 255; end
 function c = green(), c = [0 184 148] / 255; end
 
 function e = euler(q)

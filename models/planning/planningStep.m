@@ -137,6 +137,18 @@ end
 % cannot reach the tread below (hip 0.68 m above it, legs 0.70 m long)
 if goingDown
     zf = min(zf, s.z_td(:));
+elseif stairs.detected && s.gait == 2 && P.rise_after_feet
+    % going up, the body rises for a front leg only once that foot is on its
+    % way up: rising while it still stood a step below straightened the knee
+    % fully (joint stop), and the calf then lifted the foot at 117 % of its
+    % speed limit (S17, seeds 4, 9, 12)
+    for i = 1:2
+        if t >= s.t_lo(i) && t < s.t_td(i)
+            zf(i) = min(zf(i), s.z_td(i));
+        else
+            zf(i) = min(zf(i), est.p_feet(3, i) - P.r_foot);
+        end
+    end
 end
 lx = mean(P.p_nom(1, 1:2)) - mean(P.p_nom(1, 3:4));
 pitchGoal = P.pitch_gain * atan2(mean(zf(1:2)) - mean(zf(3:4)), lx * cos(s.pitch));
@@ -201,7 +213,12 @@ dsh = (shiftGoal - s.shift) * min(dt / G.tau_shift, 1);
 if norm(dsh) > P.shift_rate * dt
     dsh = dsh * (P.shift_rate * dt / norm(dsh));
 end
-s.shift = s.shift + dsh;
+if P.shift_w > 0 && s.gait == 2
+    [s.shift, s.shift_v] = shiftMove(s.shift, s.shift_v, shiftGoal, P.shift_w, dt);
+else
+    s.shift = s.shift + dsh;
+    s.shift_v = zeros(2, 1);
+end
 pNow = s.p_ref;
 pNow(1:2) = pNow(1:2) + s.shift;           % world-frame offset
 
@@ -277,7 +294,25 @@ for i = 1:4
             [zg, pxy] = stairTerrain(zoneMid(pxy, jt, stairs, mNos, P.m_riser), stairs, mNos, P.m_riser, 0, s.z0);
         end
     end
-    if stairs.detected && P.fh_hold_swing && inSwing && s.td_held(i)
+    if stairs.detected && s.gait == 2 && fwdBias > 0 && P.first_gap > 0 && stairZone(pxy, stairs) == 0
+        % last step on the bottom landing: close to the first riser, so the
+        % step onto the stairs is not twice as long as the others (0.51 m in
+        % 0.32 s took the thigh to 88 % of its speed limit)
+        uS = stairs.direction(:);
+        gap = 0.5 * (stairs.nosing(1:2, 1, 1) + stairs.nosing(1:2, 2, 1))' * uS - pxy' * uS;
+        stride = (s.v_ref(1:2)' * uS) * G.period;
+        if gap > P.first_gap && gap < stride + 2 * P.fh_bias       % the next step takes the stairs
+            % the rest shared between this step and the next one, which
+            % ends in the middle of the first tread
+            g1 = max(P.first_gap, (stride + gap - 0.5 * stairs.tread_d(1)) / 2);
+            pxy = pxy + max(gap - g1, 0) * uS;
+        end
+    end
+    if stairs.detected && inSwing && s.td_held(i) && (P.fh_hold_swing || ...
+            (s.gait == 2 && P.fh_hold_tread && abs(zg + P.r_foot - s.p_td(3, i)) > P.step_dz))
+        % the tread chosen at liftoff stays: near a nosing the choice flipped
+        % in mid-swing, the leg reversed at 97 % of its torque limit and the
+        % foot landed one tread behind (S17 down, seed 9)
         pxy = s.p_td(1:2, i); zg = s.p_td(3, i) - P.r_foot;
     end
     s.td_held(i) = inSwing;
@@ -324,10 +359,11 @@ body.q_now = [cos(yb / 2); 0; 0; sin(yb / 2)];
 qp = [cos(-s.pitch / 2); 0; sin(-s.pitch / 2); 0];       % nose up = negative rotation about body y
 body.q_now = quatMul(body.q_now, qp);
 body.v_now = s.v_ref;
+body.v_now(1:2) = body.v_now(1:2) + s.shift_v;
 body.w_now = [0; 0; s.yaw_rate + rateScan];
 % crawl: the horizon carries the body shift ahead of each coming swing
 % (controller W's MPC), the same rule as s.shift stepped at DT_MPC
-sh = s.shift;
+sh = s.shift; shv = s.shift_v;
 for k = 1:P.n_mpc
     tk = (k - 1) * P.dt_mpc;
     pk = s.p_ref + s.v_ref * tk;
@@ -348,15 +384,19 @@ for k = 1:P.n_mpc
                 end
             end
             gk = G.shift * (ck - s.p_ref(1:2) - comOff);
-            dk = (gk - sh) * min(P.dt_mpc / G.tau_shift, 1);
-            if norm(dk) > P.shift_rate * P.dt_mpc
-                dk = dk * (P.shift_rate * P.dt_mpc / norm(dk));
+            if P.shift_w > 0
+                [sh, shv] = shiftMove(sh, shv, gk, P.shift_w, P.dt_mpc);
+            else
+                dk = (gk - sh) * min(P.dt_mpc / G.tau_shift, 1);
+                if norm(dk) > P.shift_rate * P.dt_mpc
+                    dk = dk * (P.shift_rate * P.dt_mpc / norm(dk));
+                end
+                sh = sh + dk;
             end
-            sh = sh + dk;
         end
     end
     pk(1:2) = pk(1:2) + sh;
-    body.x_ref(:, k) = [0; -s.pitch; yb + (s.yaw_rate + rateScan) * tk; pk; 0; 0; s.yaw_rate; s.v_ref];
+    body.x_ref(:, k) = [0; -s.pitch; yb + (s.yaw_rate + rateScan) * tk; pk; 0; 0; s.yaw_rate; s.v_ref + [shv; 0]];
 end
 
 ee = P.tpl.ee;
@@ -374,6 +414,13 @@ end
 post = P.tpl.post;
 post.q_nom = P.q_stand;
 post.w_posture = ones(18, 1);
+end
+
+function [p, v] = shiftMove(p, v, goal, w, dt)
+% Critically damped motion to the goal, exact over dt: p and v stay consistent.
+e = p - goal; c = v + w * e; d = exp(-w * dt);
+p = goal + (e + c * dt) * d;
+v = (v - w * c * dt) * d;
 end
 
 function b = onFlight(xy, st, reach)

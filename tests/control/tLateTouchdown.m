@@ -1,0 +1,208 @@
+classdef tLateTouchdown < matlab.unittest.TestCase
+    % Controller W with a foot still in the air at its planned touchdown: no
+    % load on it, straight down until it touches, then stance where it landed.
+
+    methods (Test)
+        function lateFootCarriesNoLoad(tc)
+            [P, s, in] = setup();
+            [cmd, s] = step(s, 0.302, in, P);
+            tc.verifyTrue(s.wait(2));
+            tc.verifyEqual(cmd.kp(4:6), P.kp_swing * ones(3, 1));
+            tc.verifyLessThan(max(abs(cmd.tau_ff(4:6))), 5);     % only joint damping, no J' f
+            tc.verifyGreaterThan(max(abs(cmd.tau_ff([1:3 7:12]))), 20);
+        end
+
+        function targetGoesStraightDown(tc)
+            [P, s, in] = setup();
+            [c1, s] = step(s, 0.302, in, P);
+            for t = 0.304:0.002:0.40, [c2, s] = step(s, t, in, P); end
+            p1 = legFK(c1.q_des(4:6), 2); p2 = legFK(c2.q_des(4:6), 2);
+            tc.verifyEqual(p2(1:2), p1(1:2), 'AbsTol', 2e-3);
+            tc.verifyEqual(p2(3) - p1(3), -P.td_vz * 0.098, 'AbsTol', 2e-3);
+        end
+
+        function lateFootIsNotPulledBackOverTheFoothold(tc)
+            [P, s, in] = setup();
+            in.est.p_feet(1, 2) = in.est.p_feet(1, 2) + 0.07;      % 7 cm past the plan
+            [cmd, s] = step(s, 0.302, in, P);
+            p = in.est.p_WB + legFK(cmd.q_des(4:6), 2);
+            tc.verifyTrue(s.wait(2));
+            tc.verifyEqual(p(1:2), in.est.p_feet(1:2, 2), 'AbsTol', 2e-3);
+        end
+
+        function stanceHoldsTheFootWhenTheBodyLags(tc)
+            % body 10 cm behind its reference: no feedback force on a foot that stands still
+            [P, s, in] = setup();
+            in.est.contact(2) = true;
+            in.bref.p_now(1) = in.est.p_WB(1) + 0.10;
+            [cmd, s] = step(s, 0.302, in, P);
+            err = cmd.q_des(1:3) - in.est.q(1:3);
+            tc.verifyLessThan(max(abs(P.kp_stance * err)), 0.5);
+            % foot slid 3 cm back: the target is ahead of it
+            in.est.p_feet(1, 1) = in.est.p_feet(1, 1) - 0.03;
+            in.est.q(1:3) = legIK(in.est.p_feet(:, 1) - in.est.p_WB, 1);
+            cmd = step(s, 0.304, in, P);
+            p = legFK(cmd.q_des(1:3), 1) - legFK(in.est.q(1:3), 1);
+            tc.verifyEqual(p(1), 0.03, 'AbsTol', 2e-3);
+        end
+
+        function trailingBodyIsPulledWithinTheFrictionLimit(tc)
+            % body 10 cm behind: the feet push it forward, each inside the cone
+            [P, s, in] = setup();
+            in.est.contact(2) = true;
+            F0 = groundForce(P, s, in);
+            in.bref.p_now(1) = in.est.p_WB(1) + 0.10;
+            F = groundForce(P, s, in);
+            tc.verifyGreaterThan(sum(F(1, :)) - sum(F0(1, :)), 80);
+            tc.verifyLessThanOrEqual(vecnorm(F(1:2, :)), P.mu * F(3, :) + 1);
+        end
+
+        function stanceStartsAtContactWithTheKeptTarget(tc)
+            [P, s, in] = setup();
+            [~, s] = step(s, 0.302, in, P);
+            % the plan moves on to the next step, one riser lower
+            in.fh.t_liftoff(2) = 3; in.fh.t_touchdown(2) = 3.3;
+            in.fh.p_touchdown(3, 2) = in.fh.p_touchdown(3, 2) - 0.17;
+            [~, s] = step(s, 0.35, in, P);
+            tc.verifyTrue(s.wait(2));
+            in.est.contact(2) = true;
+            in.est.p_feet(:, 2) = s.p_tgt(:, 2) + [0.01; 0; 0];
+            [cmd, s] = step(s, 0.352, in, P);
+            tc.verifyFalse(s.wait(2));
+            tc.verifyEqual(cmd.kp(4:6), P.kp_stance * ones(3, 1));
+            tc.verifyEqual(s.p_st(1:2, 2), in.est.p_feet(1:2, 2), 'AbsTol', 1e-12);
+            tc.verifyEqual(s.p_st(3, 2), s.p_tgt(3, 2) - P.td_preload, 'AbsTol', 1e-12);
+        end
+
+        function givesUpAfterTheLimit(tc)
+            [P, s, in] = setup();
+            [~, s] = step(s, 0.302, in, P);
+            [cmd, s] = step(s, 0.302 + P.td_wait + 0.002, in, P);
+            tc.verifyFalse(s.wait(2));
+            tc.verifyEqual(cmd.kp(4:6), P.kp_stance * ones(3, 1));
+        end
+
+        function footOnTimeStartsStanceAtOnce(tc)
+            [P, s, in] = setup();
+            in.est.contact(2) = true;
+            [cmd, s] = step(s, 0.302, in, P);
+            tc.verifyFalse(s.wait(2));
+            tc.verifyEqual(cmd.kp(4:6), P.kp_stance * ones(3, 1));
+        end
+
+        function loadComesInAndOutGradually(tc)
+            % FL lands at 0.302 s and lifts off again at 1.0 s: no torque jumps,
+            % and the other feet carry the rest of the weight meanwhile
+            [P, s, in] = setup();
+            in.est.contact(2) = true;
+            in.fh.t_liftoff(2) = 1.0; in.fh.t_touchdown(2) = 1.3;
+            T = 0.302:0.002:0.998; fz = zeros(numel(T), 4);
+            for k = 1:numel(T)
+                [cmd, s] = step(s, T(k), in, P);
+                for i = 1:4
+                    j = 3*i-2:3*i; f = -(legJac(in.est.q(j), i)' \ cmd.tau_ff(j)); fz(k, i) = f(3);
+                end
+            end
+            tc.verifyLessThanOrEqual(fz(1, 2), P.load_rate * P.dt + 1);
+            tc.verifyLessThanOrEqual(fz(end, 2), P.load_rate * P.dt + 1);
+            tc.verifyLessThanOrEqual(max(abs(diff(fz(:, 2)))), 2 * P.load_rate * P.dt + 1);
+            tc.verifyGreaterThan(fz(round(end / 2), 2), 100);
+            tc.verifyEqual(sum(fz, 2), sum(fz(round(end / 2), :)) * ones(numel(T), 1), 'RelTol', 0.05);
+        end
+
+        function liftedFootsLoadGoesToTheOthers(tc)
+            % The MPC still plans 200 N on FL when it lifts (its schedule is late):
+            % the three standing feet must keep the body's force and roll moment.
+            [P, s, in] = setup();
+            in.est.contact(2) = true;
+            in.est.com_W(1:2) = mean(in.est.p_feet(1:2, [1 3 4]), 2);
+            in.fh.t_liftoff(2) = 1.0; in.fh.t_touchdown(2) = 1.5;
+            for t = 0.302:0.002:0.998, [c0, s] = step(s, t, in, P); end
+            W0 = wrench(c0, in, 1:4);
+            W1 = wrench(step(s, 1.0, in, P), in, [1 3 4]);
+            tc.verifyEqual(W1(3), W0(3), 'AbsTol', 20);
+            tc.verifyEqual(W1(4:5), W0(4:5), 'AbsTol', 5);
+            P.keep_wrench = false;                       % the case does test the rule
+            W2 = wrench(step(s, 1.0, in, P), in, [1 3 4]);
+            tc.verifyLessThan(W2(3), W0(3) - 100);
+        end
+
+        function mpcPlansOneStepAhead(tc)
+            % FL lands between the first and second column: its force must be ready
+            [P, ~, in] = setup();
+            g = stubData('GaitScheduleBus');
+            g.stance(:) = true; g.contact_horizon(:) = true; g.contact_horizon(2, 1) = false;
+            in.bref.x_ref(:) = 0; in.bref.x_ref(4:6, :) = repmat(in.est.p_WB, 1, size(in.bref.x_ref, 2));
+            f = controlWMpc(in.est, g, in.fh, in.bref, false(P.mpc.n_ia, 1), P);
+            tc.verifyGreaterThan(f(3, 2), 50);
+            P.mpc.lead = 0;
+            f = controlWMpc(in.est, g, in.fh, in.bref, false(P.mpc.n_ia, 1), P);
+            tc.verifyEqual(f(3, 2), 0, 'AbsTol', 1e-3);
+        end
+
+        function pairsOfFeetAreNotLimited(tc)
+            % trot: two feet land together and must carry at once
+            [P, s, in] = setup();
+            in.est.contact(2) = true;
+            s.t_st(3) = 0.302;
+            in.fh.t_liftoff([1 4]) = 0.302; in.fh.t_touchdown([1 4]) = 0.602;   % the other pair lifts
+            cmd = step(s, 0.302, in, P);
+            f = -(legJac(in.est.q(4:6), 2)' \ cmd.tau_ff(4:6));
+            tc.verifyGreaterThan(f(3), 100);
+        end
+
+        function baselineDIsUnchanged(tc)
+            tc.verifyEqual(controlDParams().td_wait, 0);
+            tc.verifyFalse(controlDParams().stance_meas);
+            [~, s, in] = setup();
+            P = controlDParams();
+            [cmd, ~, s] = controlDStep(rmfield(s, 'iA_qp'), 0.302, in.est, in.mission, in.fh, in.bref, in.post, P);
+            tc.verifyFalse(s.wait(2));
+            tc.verifyEqual(cmd.kp(4:6), P.kp_stance * ones(3, 1));
+        end
+    end
+end
+
+function [P, s, in] = setup()
+% Standing robot, FL at the end of a swing (0 to 0.3 s), 4 cm above the ground.
+persistent P0                            % building the robot model takes about a minute
+if isempty(P0), P0 = controlWParams(); end
+P = P0;
+s = controlWInit();
+in.est = stubData('RobotStateBus'); in.mission = stubData('MissionCmdBus');
+in.fh = stubData('FootholdPlanBus'); in.bref = stubData('BodyRefBus'); in.post = stubData('PostureRefBus');
+in.bref.p_now = in.est.p_WB; in.bref.q_now = [1; 0; 0; 0];
+in.est.contact = true(4, 1);
+for i = 1:4, in.est.p_feet(:, i) = in.est.p_WB + legFK(in.est.q(3*i-2:3*i), i); end
+in.est.com_W = in.est.p_WB;
+in.fh.p_touchdown = in.est.p_feet;
+in.fh.t_liftoff = [9; 0; 9; 9]; in.fh.t_touchdown = [9.3; 0.3; 9.3; 9.3];
+[~, s] = step(s, 0.1, in, P);
+in.est.contact(2) = false;
+in.est.p_feet(3, 2) = in.est.p_feet(3, 2) + 0.04;
+[~, s] = step(s, 0.298, in, P);
+end
+
+function F = groundForce(P, s, in)
+% Force of the ground on each foot from the whole joint command (PD and feedforward).
+cmd = step(s, 0.302, in, P);
+F = zeros(3, 4);
+for i = 1:4
+    j = 3*i-2:3*i;
+    tau = cmd.tau_ff(j) + cmd.kp(j) .* (cmd.q_des(j) - in.est.q(j)) + cmd.kd(j) .* (cmd.qd_des(j) - in.est.qd(j));
+    F(:, i) = -(legJac(in.est.q(j), i)' \ tau(:));       % base level: base axes = W
+end
+end
+
+function W = wrench(cmd, in, legs)
+% Force and moment about the CoM that the standing feet are asked for (base level).
+W = zeros(6, 1);
+for i = legs
+    j = 3*i-2:3*i; f = -(legJac(in.est.q(j), i)' \ cmd.tau_ff(j));
+    W = W + [f; cross(in.est.p_feet(:, i) - in.est.com_W, f)];
+end
+end
+
+function [cmd, s] = step(s, t, in, P)
+[cmd, ~, s] = controlDStep(s, t, in.est, in.mission, in.fh, in.bref, in.post, P, repmat([0; 0; 200], 1, 4));
+end

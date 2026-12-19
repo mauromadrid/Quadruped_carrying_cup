@@ -8,6 +8,13 @@ function P = controlWParams()
 %     wrench, with friction cones, normal force and joint torque limits
 %     (forceQp.m)
 P = controlDParams();
+P.stance_meas = true;              % the force QP moves the body; with the reference pose the body lag (9 cm on stairs) became 25 N pushing
+                                   % the feet backwards, outside the friction limit
+P.td_wait = 0.2;                   % push only with feet on the ground: late feet were pushed down and back in the air and slid 5 to 12 cm
+P.keep_wrench = true;              % the standing feet take over the planned force of a foot that has just lifted (controlDStep)
+P.load_rate = 5000;              % crawl: load in and out of a foot over about 40 ms; it jumped (calf 0 to 63 N m in one step)
+P.u_up = 0.60;                     % step up: lift over a longer part of the swing than D (0.45): the calf reached 101 % of its
+                                   % speed limit (S17, seed 12); the foot still passes the edge 6 cm above it
 P.u_dn = 0.42;                     % step down: start lowering earlier than D (0.5), for a gentler drop; the foot
                                    % is still above the start tread when the horizontal motion ends (P.u_xy_dn)
 % Step down, gentler than D: with the forward move in half the swing the thigh
@@ -19,6 +26,7 @@ P.kd_swing_dn = [5; 10; 10];       % more damping at thigh and calf
 [m, I_B, comB] = srbdInertia();
 M.n = 10;                          % horizon steps used (<= N_MPC)
 M.dt = 0.03;                       % s, = DT_MPC (planner's x_ref spacing)
+M.lead = 1;                        % the plan is 20 ms old and the MPC's answer comes 10 ms later: use it one 30 ms step ahead
 M.blk = 2;                         % forces held over this many steps (move blocking)
 M.n_ia = 5 * 4 * M.n / M.blk;      % constraints (warm start size)
 M.m = m;
@@ -33,11 +41,18 @@ M.R_swing = 1;                      % penalty holding swinging feet's forces at 
 M.max_iter = 200;
 P.mpc = M;
 P.com_B = comB;                    % m, CoM in the base frame (stand posture)
-Q.Kp_pos = [300; 300; 800];   Q.Kd_pos = [80; 80; 120];   % pose PD added to the MPC wrench
-Q.Kp_rot = [300; 300; 100];   Q.Kd_rot = [30; 30; 15];
+% Pose PD added to the MPC wrench. It includes the pull the stance joint springs
+% had on the body (four feet on S17: 850 to 1650 N/m horizontal, 2100 to 3700
+% vertical, 190 to 590 N m/rad) before P.stance_meas took it away: here it stays
+% inside the friction cones. Without it the body trailed 18 cm on the stairs.
+Q.Kp_pos = [1500; 1500; 3300]; Q.Kd_pos = [180; 180; 330];
+Q.Kp_rot = [550; 850; 250];    Q.Kd_rot = [50; 70; 25];
 Q.w_wrench = [1; 1; 1; 10; 10; 10];  % wrench tracking weights [F; tau]
 Q.w_mpc = 1e-3;                      % pull toward the MPC forces
 Q.w_reg = 1e-6;
+Q.w_df = 0.02;                       % penalty on the change of each foot force since the last step (Mauro): the load
+                                     % moves between the feet over about dt * w_df / w_mpc = 40 ms; the body wrench is
+                                     % weighted 50 times higher, so corrections of the body are not slowed
 Q.mu = 0.4;
 Q.fz_max = 1200;
 Q.tau_max = [200; 200; 320];          % N m per leg joint (hip, thigh, calf)

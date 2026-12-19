@@ -7,8 +7,12 @@ function [cmd, sc] = armCarry(sc, t, cmd, est, ee, A, dt, fh)
 %   Torque feedforward: gravity and joint friction. The inertia and base
 %   acceleration terms (armMass) are scaled by C.k_dyn, now 0; used together
 %   they need the same filter (C.tau_f), since they nearly cancel.
-%   fh (optional, t_liftoff and t_touchdown of the legs): the joint PD is loose
-%   around every planned landing and liftoff, so the jolt is not passed on.
+%   fh (optional, t_touchdown of the legs): the joint PD is loose around every
+%   planned landing, so the jolt is not passed on. Not around liftoffs: they
+%   have no jolt, and the loose arm added one (S17 replays).
+%   The torque the PD gave just before is held meanwhile: without it the
+%   joints fell behind (wrist 49 mrad) and snapped back with the stiffness,
+%   which tilted the cup's specific force by 17 deg.
 %   sc: armTaskInit().carry; A: armTaskParams().
 %#codegen
 C = A.carry;
@@ -16,7 +20,7 @@ qa = est.q(13:18);
 RB = quatToR(est.q_WB);
 if ~sc.active
     sc.q = qa; sc.qd = zeros(6, 1); sc.qdd = zeros(6, 1); sc.aB = zeros(3, 1);
-    sc.w = est.w_B(:); sc.al = zeros(3, 1);
+    sc.w = est.w_B(:); sc.al = zeros(3, 1); sc.tau_pd = zeros(6, 1);
     sc.p = ee.p(:); sc.te = t;
 end
 fresh = any(ee.p(:) ~= sc.p) && sc.active;
@@ -82,7 +86,7 @@ cmd.q_des(13:18) = q;
 cmd.qd_des(13:18) = qd;
 g = 1;
 if nargin > 7
-    for ev = [fh.t_liftoff(:); fh.t_touchdown(:)]'
+    for ev = fh.t_touchdown(:)'
         if ev - t >= 0 && ev - t <= C.t_pre
             sc.t_ev = ev;                   % kept after the event: the planner moves on to the next step
         end
@@ -95,9 +99,12 @@ end
 cmd.kp(13:18) = g * C.kp;
 cmd.kd(13:18) = g * C.kd;
 [M, B] = armMass(qa, C.pay_mass, C.pay_com);
+if C.tau_hold > 0 && g >= 1
+    sc.tau_pd = sc.tau_pd + dt / (C.tau_hold + dt) * (C.kp .* (q - qa) + C.kd .* (qd - est.qd(13:18)) - sc.tau_pd);
+end
 % C.k_dyn: share of the torque that counters the base's acceleration. It comes
 % a few ms after a foot impact and then pushes the cup instead of holding it.
-cmd.tau_ff(13:18) = C.k_dyn * ((M + diag(A.rotor)) * sc.qdd + B * [RB' * sc.aB; sc.al]) ...
+cmd.tau_ff(13:18) = (1 - g) * sc.tau_pd + C.k_dyn * ((M + diag(A.rotor)) * sc.qdd + B * [RB' * sc.aB; sc.al]) ...
     + B * [RB' * [0; 0; 9.81]; zeros(3, 1)] ...
     + A.b_visc .* qd + A.tau_coul .* tanh(qd / C.w_coul);
 end

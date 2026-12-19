@@ -111,6 +111,41 @@ classdef tCupCarry < matlab.unittest.TestCase
             tc.verifyEqual(g(end), 1);
         end
 
+        function jointsStayStiffAtLiftoff(tc)
+            est = tc.est; est.q_WB = [1; 0; 0; 0]; est.p_WB = [0; 0; 0.55];
+            est.q(13:18) = tc.K.q_home(:);
+            ee = stubData('EeRefBus'); ee.p = est.p_WB + tc.K.home(:); ee.q = [1; 0; 0; 0];
+            cmd = stubData('ActuatorCmdBus'); sc = armTaskInit(); sc = sc.carry;
+            fh = struct('t_liftoff', [1; 1e9; 1e9; 1e9], 't_touchdown', 1e9 * ones(4, 1));
+            for t = 0.9:0.002:1.2
+                [cmd, sc] = armCarry(sc, t, cmd, est, ee, tc.A, 0.002, fh);
+                tc.verifyEqual(cmd.kp(13:18), tc.A.carry.kp, 'AbsTol', 1e-9);
+            end
+        end
+
+        function looseJointsKeepTheTorqueTheyHeld(tc)
+            % joints 30 mrad behind their targets: the torque must not drop
+            % when the gains do, nor jump when they come back
+            est = tc.est; est.q_WB = [1; 0; 0; 0]; est.p_WB = [0; 0; 0.55];
+            est.v_WB = zeros(3, 1); est.w_B = zeros(3, 1); est.a_WB = zeros(3, 1);
+            est.q(13:18) = tc.K.q_home(:); est.qd(13:18) = 0;
+            [p0, R0] = armFk(est.q(13:18));
+            ee = stubData('EeRefBus'); ee.p = est.p_WB(:) + p0; ee.q = rotToQuat(R0);
+            ee.twist = zeros(6, 1); ee.acc = zeros(size(ee.acc));
+            cmd = stubData('ActuatorCmdBus'); sc = armTaskInit(); sc = sc.carry;
+            t = (0.9:0.002:1.2)'; u = zeros(numel(t), 6); g = zeros(size(t));
+            fh = struct('t_liftoff', 1e9 * ones(4, 1), 't_touchdown', [1; 1e9; 1e9; 1e9]);
+            for k = 1:numel(t)
+                if k == 2, est.q(13:18) = tc.K.q_home(:) - 0.03; end
+                [cmd, sc] = armCarry(sc, t(k), cmd, est, ee, tc.A, 0.002, fh);
+                u(k, :) = cmd.tau_ff(13:18) + cmd.kp(13:18) .* (cmd.q_des(13:18) - est.q(13:18)) + cmd.kd(13:18) .* cmd.qd_des(13:18);
+                g(k) = cmd.kp(13) / tc.A.carry.kp(1);
+            end
+            w = t > 0.97;
+            tc.verifyEqual(min(g(w)), tc.A.carry.g_soft, 'AbsTol', 1e-9);
+            tc.verifyLessThan(max(u(w, :)) - min(u(w, :)), 0.05);
+        end
+
         function newReferenceSamplesDoNotStepTheJointSpeeds(tc)
             % the planned tilt rate steps from one 50 Hz sample to the next
             est = tc.est; est.q_WB = [1; 0; 0; 0]; est.p_WB = [0; 0; 0.55];

@@ -25,8 +25,9 @@ metrics.runOutcome(run)
 ```matlab
 walkRun('TROT', 2, 11, 'Controller', 'W', 'CupHeld', true, 'Watch', true);   % Watch: signals live in the Simulation Data Inspector
 openRun('list')            % saved runs
-plotRun                    % newest run: states, torques, feet, cup, estimate against ground truth
+plotRun                    % newest run: states, torques, feet, cup, estimate against ground truth, tracking errors (commanded minus ground truth)
 plotRun('S17', 'Save', true)            % newest run with S17 in its name, also as PNG in results/plots
+plotRun('S17', 'Time', [19.5 25.9])     % only this time window (s)
 plotRun('S17', 'Replay', true)          % run without a filter: replay it offline on the sensors
 ```
 

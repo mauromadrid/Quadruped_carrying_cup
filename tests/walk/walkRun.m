@@ -19,6 +19,7 @@ arguments
     opts.Controller (1,:) char {mustBeMember(opts.Controller, {'D', 'W'})} = 'D'
     opts.StateSource (1,:) char {mustBeMember(opts.StateSource, {'GT', 'EKF'})} = 'GT'
     opts.NoiseSeed (1,1) double = -1      % >= 0: sensor noise on with this seed
+    opts.Seed (1,1) double = 0             % 1..20: randomised scenario (set R, makeScenario) with sensor noise
     opts.CupHeld (1,1) logical = false     % cup with water in the gripper
     opts.Carry (1,1) logical = true        % with the cup: arm task CARRY_CUP (false: fixed posture)
     opts.Save (1,1) logical = true         % store the run in results/runs (saveRun)
@@ -32,8 +33,14 @@ cfg.perception = opts.Perception; cfg.env = opts.Env;
 cfg.stateSource = opts.StateSource;
 cfg.cupHeld = opts.CupHeld;
 if opts.NoiseSeed >= 0, cfg.noise = true; cfg.seed = opts.NoiseSeed; end
+if opts.Seed > 0, cfg.noise = true; cfg.seed = opts.Seed; end
 if ~isempty(opts.Start)
-    cfg.scenario.start_pose = opts.Start(:);
+    start = opts.Start(:);
+    if opts.Seed > 0                       % keep the seed's start error around the given pose
+        offset = makeScenario(cfg).start_pose(:);
+        start([1 2 4]) = start([1 2 4]) + offset([1 2 4]);
+    end
+    cfg.scenario.start_pose = start;
 end
 % The owner models read their parameters from *Params.m / *Init.m in the model
 % workspace; a change there is not seen by the up-to-date check. 'auto' rebuilds
@@ -96,6 +103,7 @@ if opts.Save
         if strcmp(opts.Mission, 'REAL'), parts{1} = 'mission'; end
         if opts.CupHeld, parts{end + 1} = 'cup'; end
         if opts.NoiseSeed >= 0, parts{end + 1} = sprintf('noise%d', opts.NoiseSeed); end
+        if opts.Seed > 0, parts{end + 1} = sprintf('seed%d', opts.Seed); end
         name = strjoin(parts, '_');
     end
     cfg.run = opts; cfg.run.gait = gait; cfg.run.goalX = goalX;

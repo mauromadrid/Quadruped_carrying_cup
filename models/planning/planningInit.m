@@ -17,6 +17,7 @@ s.lo_xy = zeros(2, 4);      % where each foot stood before its swing
 s.pitch = 0;              % body pitch reference, positive nose up (stairs)
 s.t_scan = 0;            % time in the scan sweep
 s.scan_amp = 0;           % scan sweep amplitude, 0..1
+s.shift_v = zeros(2, 1); % its speed (P.shift_w > 0)
 s.shift = zeros(2, 1);   % crawl body shift, world-frame xy offset from p_ref
 s.t_lo = 1e9 * ones(4, 1);
 s.t_td = 1e9 * ones(4, 1);

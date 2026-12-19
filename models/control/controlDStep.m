@@ -7,7 +7,8 @@ function [cmd, diag, s] = controlDStep(s, t, est, mission, fh, bref, post, P, fM
 %   With fMpc [3x4] (MPC foot forces, W) this is controller W's step
 %   (controlWStep): the stance forces come from forceQp instead of D's
 %   least-squares distribution; P = controlWParams, s from controlWInit.
-%   A leg swings while fh.t_liftoff <= t < fh.t_touchdown.
+%   A leg swings while fh.t_liftoff <= t < fh.t_touchdown. With P.td_wait > 0
+%   it carries load only once est.contact reports the ground.
 %#codegen
 R = quatToR(est.q_WB);
 % Until the first planning output arrives (rate transition), hold the
@@ -30,6 +31,7 @@ kp = zeros(18, 1); kd = zeros(18, 1); tau = zeros(18, 1); qd_des = zeros(18, 1);
 
 % --- schedule and foot targets --------------------------------------------
 swing = false(4, 1);
+air = false(4, 1);          % swinging, or still above the ground after the planned touchdown
 pB = zeros(3, 4);
 vSw = zeros(3, 4);
 for i = 1:4
@@ -38,9 +40,23 @@ for i = 1:4
         s.p_lo(:, i) = est.p_feet(:, i);
         s.p_tgt(:, i) = fh.p_touchdown(:, i);
     elseif ~swing(i) && s.swing(i)
-        % Anchor at the planned ground height, not where the foot is now: a
-        % late foot would otherwise be held in the air for the whole stance.
-        s.p_st(:, i) = [est.p_feet(1:2, i); min(est.p_feet(3, i), fh.p_touchdown(3, i) - P.td_preload)];
+        if P.td_wait > 0 && ~est.contact(i)
+            s.wait(i) = true;
+            s.t_wait(i) = t;
+            s.p_wait(:, i) = est.p_feet(:, i);
+        else
+            % Anchor at the planned ground height, not where the foot is now: a
+            % late foot would otherwise be held in the air for the whole stance.
+            s.p_st(:, i) = [est.p_feet(1:2, i); min(est.p_feet(3, i), fh.p_touchdown(3, i) - P.td_preload)];
+            s.t_st(i) = t;
+        end
+    end
+    if s.wait(i) && (swing(i) || est.contact(i) || t - s.t_wait(i) >= P.td_wait)
+        % Late foot on the ground (or given up on): stance starts here. The
+        % plan (fh) already shows this leg's next step, so use the target kept.
+        s.wait(i) = false;
+        s.p_st(:, i) = [est.p_feet(1:2, i); min(est.p_feet(3, i), s.p_tgt(3, i) - P.td_preload)];
+        s.t_st(i) = t;
     end
     if swing(i)
         T = max(fh.t_touchdown(i) - fh.t_liftoff(i), 1e-3);
@@ -64,12 +80,24 @@ for i = 1:4
         end
         vSw(:, i) = R' * (vW - est.v_WB - cross(R * est.w_B, pW - est.p_WB));
         pB(:, i) = R' * (pW - est.p_WB);
+    elseif s.wait(i)
+        % late foot: straight down from where it is until it touches. Not over
+        % the foothold: the feet overshoot it by 7 cm, and pulling them back
+        % made them land at 1.2 m/s.
+        pW = [s.p_wait(1:2, i); s.p_tgt(3, i) - P.td_depth - P.td_vz * (t - s.t_wait(i))];
+        vSw(:, i) = R' * ([0; 0; -P.td_vz] - est.v_WB - cross(R * est.w_B, pW - est.p_WB));
+        pB(:, i) = R' * (pW - est.p_WB);
     else
-        pB(:, i) = Rref' * (s.p_st(:, i) - pRef);
+        if P.stance_meas
+            pB(:, i) = R' * (s.p_st(:, i) - est.p_WB);
+        else
+            pB(:, i) = Rref' * (s.p_st(:, i) - pRef);
+        end
     end
 end
 swingPrev = s.swing;
 s.swing = swing;
+air = swing | s.wait;
 
 % --- virtual-model body wrench, distributed on the stance feet -------------
 v = est.v_WB;
@@ -79,7 +107,7 @@ eR = rotErr(Rref * R');
 Tq = R * (P.Kp_rot .* (R' * eR)) + R * (P.Kd_rot .* (wRef - est.w_B));
 A = zeros(6, 12);
 for i = 1:4
-    if ~swing(i)
+    if ~air(i)
         r = est.p_feet(:, i) - est.com_W;
         A(:, 3*i-2:3*i) = [eye(3); skew(r)];
     end
@@ -96,15 +124,39 @@ else
         Aw(:, 3*i-2:3*i) = [eye(3); skew(rF(:, i))];
         JtR(:, :, i) = legJac(est.q(3*i-2:3*i), i)' * R';
     end
-    stance = ~swing;
+    stance = ~air;
     fM = fMpc .* repmat(double(stance'), 3, 1);
     Fpd = Qp.Kp_pos .* (pRef - est.p_WB) + Qp.Kd_pos .* (vRef - v);
     Tpd = R * (Qp.Kp_rot .* (R' * eR)) + R * (Qp.Kd_rot .* (wRef - est.w_B));
-    wDes = Aw * fM(:) + [Fpd; Tpd];
+    if P.keep_wrench && any(stance)
+        % The whole planned body force, also the share of a foot that has just
+        % lifted (the MPC learns of it up to 30 ms late): the standing feet take
+        % it over. Dropping it cost 150 N and 34 N m of roll for 10 ms.
+        wDes = Aw * fMpc(:) + [Fpd; Tpd];
+    else
+        wDes = Aw * fM(:) + [Fpd; Tpd];
+    end
     if ~any(fM(3, :) > 0)
         wDes = [F; Tq];                  % no MPC forces yet (first steps): D's wrench
     end
-    [fq, qinfo, s.iA_qp] = forceQp(wDes, fM, rF, stance, JtR, s.iA_qp, Qp);
+    fzCap = Qp.fz_max * ones(4, 1);
+    if P.load_rate > 0 && sum(stance) == 4
+        % crawl: one foot at a time takes or gives up its load. Not in a trot,
+        % where two feet switch together and the other two cannot hold the body.
+        Tr = Qp.fz_max / P.load_rate;
+        landed = t - s.t_st < Tr;
+        leaving = fh.t_liftoff(:) > t & fh.t_liftoff(:) - t < Tr;
+        for i = 1:4
+            if landed(i) && sum(landed) == 1
+                fzCap(i) = min(fzCap(i), P.load_rate * (t - s.t_st(i) + P.dt));
+            end
+            if leaving(i) && sum(leaving) == 1
+                fzCap(i) = min(fzCap(i), P.load_rate * (fh.t_liftoff(i) - t));
+            end
+        end
+    end
+    [fq, qinfo, s.iA_qp] = forceQp(wDes, fM, rF, stance, JtR, s.iA_qp, Qp, fzCap, s.f_qp .* repmat(double(stance'), 3, 1));
+    s.f_qp = fq;
     f = fq(:);
     diag.qp_status = qinfo.status;
     diag.qp_solve_time = qinfo.solve_time;
@@ -112,7 +164,7 @@ end
 fric = zeros(4, 1);
 for i = 1:4
     fi = f(3*i-2:3*i);
-    if swing(i)
+    if air(i)
         fi = zeros(3, 1);
     end
     fi(3) = min(max(fi(3), 0), P.fz_max);
@@ -131,7 +183,7 @@ for i = 1:4
     jj = 3*i-2:3*i;
     qi = est.q(jj);
     q_des(jj) = legIK(pB(:, i), i);
-    if swing(i)
+    if air(i)
         kp(jj) = P.kp_swing; kd(jj) = P.kd_swing;
         if s.p_tgt(3, i) - s.p_lo(3, i) < -P.step_dz
             kd(jj) = P.kd_swing_dn;
@@ -153,6 +205,9 @@ for i = 1:4
         % joint speed that keeps the foot still while the body follows its
         % reference, so the stance damping does not drag the foot
         vFootB = -Rref' * (vRef + cross(Rref * wRef, s.p_st(:, i) - pRef));
+        if P.stance_meas
+            vFootB = -R' * (est.v_WB + cross(R * est.w_B, s.p_st(:, i) - est.p_WB));
+        end
         qd_des(jj) = (Ji' * Ji + 1e-6 * eye(3)) \ (Ji' * vFootB);
     end
 end

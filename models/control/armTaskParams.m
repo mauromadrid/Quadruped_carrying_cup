@@ -28,8 +28,9 @@ C.k_pitch = 0.5;                          % at least 28 deg to every joint stop,
 C.kp = [250; 250; 250; 80; 50; 50];       % N m/rad
 C.kd = [24; 24; 24; 7; 3.4; 3.4];         % N m s/rad (twice this passed on more of the body's motion before
                                           % each landing on the descent: 36 instead of 22 deg)
-C.g_soft = 0.25;                          % share of kp and kd around a planned landing or liftoff,
-C.t_pre = 0.01; C.t_post = 0.06; C.t_ramp = 0.02;   % s, from t_pre before to t_post after it, then back up in t_ramp
+C.g_soft = 0.25;                          % share of kp and kd around a planned landing,
+C.t_pre = 0.01; C.t_post = 0.06; C.t_ramp = 0.04;   % s, from t_pre before to t_post after it, then back up in t_ramp
+C.tau_hold = 0.01;                        % s, filter on the joint PD torque that is held while the PD is loose (0 = off)
 C.k_dyn = 0;                              % 0..1, feedforward of the base's acceleration (armCarry)
 C.t_blend = 0.02;                         % s, blending time of a new 50 Hz reference sample
 C.w_coul = 0.2;                           % rad/s, the friction feedforward reverses over this speed: at 0.05 its

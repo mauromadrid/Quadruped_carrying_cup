@@ -44,6 +44,8 @@ classdef tPlanningStep < matlab.unittest.TestCase
                 log.swing(k, :) = ~g.stance';
                 log.p(k, :) = b.p_now';
                 log.td(:, :, k) = fh.p_touchdown;
+                log.v(k, :) = b.v_now';
+                log.dx(k, :) = (b.x_ref(4:5, 3) - b.x_ref(4:5, 2))' / tc.P.dt_mpc - mean(b.x_ref(10:11, 2:3), 2)';
                 log.yaw(k) = 2 * atan2(b.q_now(4), b.q_now(1));
             end
         end
@@ -78,6 +80,19 @@ classdef tPlanningStep < matlab.unittest.TestCase
             tc.verifyTrue(all(any(log.swing, 1)));
         end
 
+        function crawlSpeedReferenceMatchesTheBodyShift(tc)
+            % the body shifts over each support triangle: its speed reference is
+            % the slope of its position reference, now and in the MPC horizon
+            m = tc.mission; m.gait = GaitType.CRAWL;
+            log = tc.runFor(m, 8);
+            slope = diff(log.p(:, 1:2)) / tc.P.dt;
+            vMid = (log.v(1:end-1, 1:2) + log.v(2:end, 1:2)) / 2;
+            k = log.t(1:end-1) > 1;
+            tc.verifyGreaterThan(max(abs(slope(k, 2))), 0.1);          % it does shift
+            % when the goal changes the acceleration steps inside one sample
+            tc.verifyLessThan(rms(slope(k, :) - vMid(k, :), 'all'), 0.01);
+            tc.verifyLessThan(rms(log.dx(k, :), 'all'), 0.03);
+        end
         function cupGoesDownStairsWithSlowerSwings(tc)
             % stands until the cup is in place, then 0.50 s swings with the
             % goal down the stairs (seen from the start or mid-crawl), 0.32 s up
@@ -119,6 +134,30 @@ classdef tPlanningStep < matlab.unittest.TestCase
             tc.verifyEqual(log.p(end, 1:2), [0 0], 'AbsTol', 1e-12);
         end
 
+        function firstStepOntoTheStairsIsNotLong(tc)
+            for x1 = 0.90:0.05:1.20                     % first riser
+                d = firstSteps(tc, x1, tc.P);
+                tc.verifyEqual(nnz(d > 0), 4);          % every leg gets onto the stairs
+                tc.verifyLessThan(max(d), 0.43, sprintf('first riser at %.2f m', x1));
+            end
+        end
+
+        function frontKneesStayBentOntoTheStairs(tc)
+            for x1 = 0.90:0.05:1.20                     % first riser
+                [~, knee] = firstSteps(tc, x1, tc.P);
+                % joint stop at -0.43. This is at the body reference; in the flights (seed 12 up)
+                % the straightest front calf is -0.77 to -0.75 for every shift speed tried.
+                tc.verifyLessThan(knee, -0.7, sprintf('first riser at %.2f m', x1));
+            end
+        end
+
+        function swingKeepsItsTread(tc)
+            P = tc.P;
+            tc.verifyEqual(treadFlips(tc, P), 0);
+            P.fh_hold_tread = false;
+            tc.verifyGreaterThan(treadFlips(tc, P), 0);     % the case does test the rule
+        end
+
         function footholdsOnTheGroundAheadWhenWalking(tc)
             m = tc.mission;
             m.gait = GaitType.TROT;
@@ -130,4 +169,70 @@ classdef tPlanningStep < matlab.unittest.TestCase
             tc.verifyGreaterThan(td(1, sw) - log.p(end, 1), tc.P.p_nom(1, sw));
         end
     end
+end
+
+function [d, knee] = firstSteps(tc, x1, P)
+% Length along x of each leg's planned step from the bottom landing onto the
+% stairs, and the straightest front knee (rad) of a standing leg at the body reference.
+st = tc.stairs; st.detected = true; st.n_steps = int32(6); st.direction = [1; 0]; st.landing_z = [0; 1.02];
+for k = 1:6
+    st.riser_h(k) = 0.17;
+    st.nosing(:, 1, k) = [x1 + 0.28 * (k - 1); -0.6; 0.17 * k];
+    st.nosing(:, 2, k) = [x1 + 0.28 * (k - 1); 0.6; 0.17 * k];
+end
+st.tread_d(1:5) = 0.28;
+m = tc.mission; m.gait = GaitType.CRAWL; m.goal_pose(1) = 4;
+s = planningInit(); est = tc.est; d = zeros(1, 4); pTd = est.p_feet; was = true(4, 1); knee = -inf;
+for k = 1:round(26 / P.dt)
+    t = (k - 1) * P.dt;
+    est.p_WB = s.p_ref; est.v_WB = s.v_ref; est.com_W = s.p_ref;
+    if ~s.init, est.p_WB = tc.est.p_WB; est.com_W = est.p_WB; end
+    [g, fh, body, ~, ~, s] = planningStep(s, t, est, m, st, P);
+    for i = 1:4
+        if ~g.stance(i), pTd(:, i) = fh.p_touchdown(:, i); end
+        if g.stance(i) && ~was(i)                    % landed
+            x0 = est.p_feet(1, i); est.p_feet(:, i) = pTd(:, i);
+            if d(i) == 0 && x0 < x1 && est.p_feet(1, i) > x1, d(i) = est.p_feet(1, i) - x0; end
+        end
+    end
+    for i = 1:2                                      % after the landed feet have moved
+        if g.stance(i)
+            q = legIK(quatToR(body.q_now)' * (est.p_feet(:, i) - body.p_now), i);
+            knee = max(knee, q(3));
+        end
+    end
+    was = g.stance(:);
+end
+end
+
+function n = treadFlips(tc, P)
+% Times a target changes tread during a swing: crawl down six steps, with
+% the body speed swaying against its reference.
+st = tc.stairs; st.detected = true; st.n_steps = int32(6); st.direction = [1; 0]; st.landing_z = [0; 1.02];
+for k = 1:6
+    st.riser_h(k) = 0.17;
+    st.nosing(:, 1, k) = [1 + 0.28 * (k - 1); -0.6; 0.17 * k];
+    st.nosing(:, 2, k) = [1 + 0.28 * (k - 1); 0.6; 0.17 * k];
+end
+st.tread_d(1:5) = 0.28;
+m = tc.mission; m.gait = GaitType.CRAWL; m.goal_pose = [-1; 0; P.h_stand; 0];
+s = planningInit(); est = tc.est; n = 0; zPrev = zeros(1, 4); pTd = est.p_feet; was = true(4, 1);
+d = [3.2; 0; 1.02];
+est.p_WB = est.p_WB(:) + d; est.com_W = est.com_W(:) + d; est.p_feet = est.p_feet + d; pTd = est.p_feet;
+for k = 1:round(40 / P.dt)
+    t = (k - 1) * P.dt;
+    if s.init, est.p_WB = s.p_ref; est.com_W = s.p_ref; end
+    est.v_WB = s.v_ref + [0.15 * sin(2 * pi * 3 * t); 0; 0];
+    [g, fh, ~, ~, ~, s] = planningStep(s, t, est, m, st, P);
+    for i = 1:4
+        if ~g.stance(i)
+            n = n + (~was(i) && abs(fh.p_touchdown(3, i) - zPrev(i)) > P.step_dz);
+            zPrev(i) = fh.p_touchdown(3, i);
+            pTd(:, i) = fh.p_touchdown(:, i);
+        elseif ~was(i)
+            est.p_feet(:, i) = pTd(:, i);
+        end
+    end
+    was = g.stance(:);
+end
 end

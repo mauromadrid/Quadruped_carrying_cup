@@ -19,6 +19,11 @@ P.I_leg = [0.27; 0.28; 0.13];  % kg m^2, hip/thigh/calf inertia incl. 0.1 rotor 
 P.b_leg = [1; 1; 1];  % N m s/rad, joint viscous damping (motor model)
 P.td_depth = 0.02;   % m, swing target ends this far below the planned foothold
 P.td_preload = 0.005; % m, stance anchor below the ground
+P.stance_meas = false; % stance joint PD: false = feet relative to the reference body pose (also moves the body), true = hold the feet where they stand
+P.td_wait = 0;        % s, a late foot keeps lowering for up to this long until it touches the ground (0 = off: stance from the planned time)
+P.td_vz = 0.2;        % m/s, lowering speed of the target of a late foot
+P.keep_wrench = false; % the standing feet take over the planned force of a foot that has just lifted (W only)
+P.load_rate = 0;      % N/s, a foot takes and gives up its load at most this fast while the other three stand (W only, 0 = off)
 P.u_freeze = 0.6;     % swing phase after which the target stops following the planner
 P.u_xy = [0.1 0.8];   % swing phase window of the horizontal motion
 P.step_dz = 0.04;     % m, touchdown this much above/below liftoff is a step (stairs)

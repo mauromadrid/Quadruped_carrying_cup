@@ -30,6 +30,8 @@ P.crawl.apex = 0.10;  P.crawl.vmax = 0.06;
 P.crawl.shift = 0.8;                          % fraction of the way to the support-triangle centroid
 P.shift_horizon = true;                       % crawl: x_ref over the MPC horizon carries the coming body shifts
 P.shift_rate = 100;                           % m/s, max speed of the crawl body shift (0.2 tried with accurate swing feet: still fell on S17)
+P.shift_w = 7;                                % rad/s, crawl body shift as a critically damped second-order motion whose speed
+                                              % goes into the body reference (0 = low-pass with tau_shift and no speed: the body was braked while shifting)
 P.crawl.tau_shift = 0.12;                     % s, low-pass of the body shift (world-frame offset from p_ref)
 P.crawl.t_start = 0.5;                        % s, body shift before the first liftoff
 % Carrying the cup down stairs: 0.50 s swings, 0.40 s on four feet. With 0.32 s the
@@ -52,9 +54,13 @@ P.m_nosing = 0.07;                            % m, foothold centre past a nosing
 P.m_nosing_dn = 0.12;                        % m, nosing margin going down (feet land past the target)
 P.m_riser = 0.07;                             % m, foothold centre short of a riser face (STR-04 >= 2/3 cm + foot radius)
 P.fh_one_tread = true;                        % crawl up stairs: each swing from a tread goes exactly one tread up
+P.first_gap = 0.20;                           % m, crawl up: the last step before the stairs ends about this far from the first riser (0 = off)
+P.rise_after_feet = true;                     % crawl up: the body rises for a front leg only once its foot steps up (else the knee straightens fully)
 P.fh_crawl_ref = true;                        % crawl: footholds from the reference hips (not the swaying measured body)
 P.fh_stairs_ref = false;                      % on stairs, foothold position along the flight from the reference body, not the swaying measured one
 P.fh_hold_swing = false;                      % on stairs, hold each swing's foothold from its liftoff (no retarget across a riser)
+P.fh_hold_tread = true;                       % crawl on stairs: a swing keeps the tread it started for
+P.step_dz = 0.04;                             % m, footholds further apart in height than this are on different treads
 P.k_raibert = 0.2;                           % s, velocity-error foothold gain
 P.v_err_max = 0.15;                          % m/s, velocity error used for footholds at most
 P.t_start = 0.04;                             % s, first liftoff delay after a gait change

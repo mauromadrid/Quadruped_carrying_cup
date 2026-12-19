@@ -22,7 +22,7 @@ classdef tStairsD < matlab.unittest.TestCase
             s = metrics.stairRun(run, env);
             tc.verifyLessThanOrEqual(s.timePerRiser, 4.0);        % STR-05 Must
             tc.verifyLessThanOrEqual(s.maxRoll, deg2rad(10));     % STR-08 roll
-            tc.verifyEqual(s.armContact, 0);
+            tc.verifyFalse(s.armContact);
         end
     end
 end
