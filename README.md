@@ -29,8 +29,12 @@ plotRun                    % newest run: states, torques, feet, cup, estimate ag
 plotRun('S17', 'Save', true)            % newest run with S17 in its name, also as PNG in results/plots
 plotRun('S17', 'Time', [19.5 25.9])     % only this time window (s)
 plotRun('S17', 'Replay', true)          % run without a filter: replay it offline on the sensors
+replayRun('S17_up')                     % 3-D video in results/videos: robot, true and detected stairs, both lidars, body camera, spill margin
+replayRun('S17_up', 'Frame', 15)        % one picture at t = 15 s
 ```
 
+## Use of AI
+Claude Code built the code, models, tests and documents, working as the agents of `docs/design/agent-roster.md`; Mauro set the goals, reviewed every stage and approved every commit. A hook logs every agent action to `docs/ai-usage/action-log.jsonl`, and `aiUsageReport` turns that log and the git history into [docs/ai-usage/AI_USAGE.md](docs/ai-usage/AI_USAGE.md), which maps every component to the work that built it.
 ## Repository layout
 
 | Path | Contents |
