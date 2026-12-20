@@ -9,6 +9,7 @@ function outFile = composeB2Z1Urdf(opts)
 %     (gripperStator, jointGripper, gripperMover) from z1_description, with
 %     the xacro gripper block expanded by hand from const.xacro;
 %   - a fixed joint 'arm_mount' from base_link to link00 at opts.MountXyz;
+%   - the front and rear lidar (mass, body) fixed at their sensor frames;
 %   - no <transmission> or <gazebo> tags; mesh paths relative to robot/.
 %   Robot descriptions: Unitree Robotics, unitree_ros, BSD-3-Clause (DEL-06).
 arguments
@@ -56,6 +57,11 @@ appendXml(doc, robot, sprintf([ ...
     '<origin xyz="%.4f %.4f %.4f" rpy="0 0 0"/>' ...
     '<parent link="base_link"/><child link="link00"/></joint>'], opts.MountXyz));
 
+% Our two lidars: mass and body at the sensor frames (params.sensors)
+p = defaultParams();
+appendLidar(doc, robot, 'lidar_front', p.sensors.lid_f, p.sensors.l2);
+appendLidar(doc, robot, 'lidar_rear', p.sensors.lid_r, p.sensors.l2);
+
 % Gripper, expanded from z1_description/xacro/robot.xacro + const.xacro
 appendXml(doc, robot, [ ...
     '<joint name="gripper_mount" type="fixed"><origin rpy="0 0 0" xyz="0.051 0.0 0.0"/>' ...
@@ -98,6 +104,20 @@ end
 function xyz = defaultMount()
 p = defaultParams();
 xyz = p.robot.arm_mount_xyz;
+end
+
+function appendLidar(doc, robot, name, lid, l2)
+% Solid box of the sensor's outer size, centred on the sensor frame (z = dome axis).
+d = l2.size;
+I = l2.mass / 12 * [d(2)^2 + d(3)^2, d(1)^2 + d(3)^2, d(1)^2 + d(2)^2];
+appendXml(doc, robot, sprintf([ ...
+    '<link name="%s"><visual><geometry><box size="%.4f %.4f %.4f"/></geometry>' ...
+    '<material name="lidar"><color rgba="0.1 0.1 0.1 1"/></material></visual>' ...
+    '<inertial><origin rpy="0 0 0" xyz="0 0 0"/><mass value="%.4f"/>' ...
+    '<inertia ixx="%.8f" ixy="0" ixz="0" iyy="%.8f" iyz="0" izz="%.8f"/></inertial></link>'], name, d, l2.mass, I));
+appendXml(doc, robot, sprintf([ ...
+    '<joint name="%s_mount" type="fixed"><origin xyz="%.4f %.4f %.4f" rpy="0 %.8f %.8f"/>' ...
+    '<parent link="base_link"/><child link="%s"/></joint>'], name, lid.xyz, pi / 2 + lid.pitch_down, lid.yaw, name));
 end
 
 function s = gripperLink(name, mesh, m, com, I)

@@ -4,7 +4,10 @@ function [ee, c] = cupPlan(c, t, est, pRef, vRef, yaw, yawRate, pitch, K, ee)
 %   offset that turns with the reference heading and K.k_pitch of the pitch (nose up positive):
 %   with the heading only, the nose-down body on the way down the stairs put
 %   the wrist over the arm's first joint (singular) and the cup was lost. The
-%   cup itself stays upright. Then a third-order low-pass
+%   cup itself stays upright. Nose down, the cup is also carried further ahead (K.fwd_dn):
+%   each body shift towards it folded the wrist to 8 cm from the first joint's axis,
+%   the joint needed 2.4 rad/s, fell behind and the water swung (spill margin 0.24,
+%   S17 down, seeds 16 and 19). Then a third-order low-pass
 %   w^3/(s + w)^3, so position, velocity and acceleration are continuous:
 %       jerk = w^3 (u - p) - 3 w^2 v - 3 w a,   u = target + (3/w) target rate
 %   (the rate term cancels the filter's lag at constant speed). c.d adds the
@@ -27,15 +30,18 @@ pitch = c.th; pitchRate = c.thd;
 c.thd = c.thd + thdd * K.dt;
 c.th = c.th + c.thd * K.dt;
 Ry = [cos(pitch) 0 -sin(pitch); 0 1 0; sin(pitch) 0 cos(pitch)];
+fwd = K.fwd_dn * max(-pitch, 0);
 if ~c.init
     c.p = est.p_tcp(:);
     c.q0 = est.q(13:18);
-    c.e0 = Ry' * Rz' * (c.p - pRef) - armFk(c.q0);
+    c.e0 = Ry' * Rz' * (c.p - pRef) - armFk(c.q0) - [fwd; 0; 0];
     c.t0 = t;
     c.init = true;
 end
 off = carryOffset((t - c.t0) / K.t_deploy, c, K);
 offd = (carryOffset((t - c.t0 + K.dt) / K.t_deploy, c, K) - off) / K.dt;
+off(1) = off(1) + fwd;
+if fwd > 0, offd(1) = offd(1) - K.fwd_dn * pitchRate; end
 c.ready = t - c.t0 > K.t_deploy + K.t_settle;
 c.d = c.d + (est.p_WB(:) - pRef - c.d) * (K.dt / K.tau_d);
 rb = Ry * off;

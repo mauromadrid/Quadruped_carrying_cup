@@ -5,8 +5,8 @@ function st = stairFit(s, h, obs, pB, P)
 %   parameters. Fills a StairModelBus struct (P.tpl.stairs).
 %   1. Ascent direction u = sum of the height gradients across step edges.
 %   2. Levels = peaks of the height histogram of the flat cells near the robot.
-%      The stair is the chain of levels, from the lowest up, whose steps are
-%      riser-sized and move forward along u.
+%      The stair is the chain of levels through the one nearest the robot
+%      whose steps are riser-sized and move forward along u.
 %   3. Each riser line: per 5 cm lateral strip, midway between the last cell
 %      on the lower level and the first on the upper one. Cells in between
 %      (at most S.max_gap) hold riser points and are skipped.
@@ -103,17 +103,38 @@ for k = 1:nL
     tHi(k) = tq(max(1, round(0.98 * c0)));
 end
 
-% --- chain from the lowest level: riser-sized steps moving forward --------
-nS = 0;
-for k = 2:nL
-    dz = lev(k) - lev(k - 1);
-    if nS == k - 2 && dz >= S.riser_min && dz <= S.riser_max && sMed(k) > sMed(k - 1)
-        nS = k - 1;
+% --- chain of riser-sized steps moving forward, around the level nearest the
+% robot. Started from the lowest level, it kept one step far below and dropped
+% the three at the robot while the treads in between were hidden (S17 down,
+% seeds 5 and 10; seed 10 fell) -------------------------------------------
+k0 = 1; dMin = inf;
+for k = 1:nL
+    in = near & abs(hd - lev(k)) <= S.tol;
+    if ~any(in(:)), continue, end
+    dk = min(cx(in) .^ 2 + cy(in) .^ 2);
+    if dk < dMin
+        dMin = dk; k0 = k;
     end
 end
-nS = min(nS, nMax);
+link = false(nMax + 1, 1);                  % link(k): level k is one step above k-1
+for k = 2:nL
+    dz = lev(k) - lev(k - 1);
+    link(k) = dz >= S.riser_min && dz <= S.riser_max && sMed(k) > sMed(k - 1);
+end
+kA = k0; kB = k0;
+for k = k0:-1:2
+    if kA == k && link(k), kA = k - 1; end
+end
+for k = k0 + 1:nL
+    if kB == k - 1 && link(k), kB = k; end
+end
+nS = min(kB - kA, nMax);
 if nS < 1
     return
+end
+for k = 1:nS + 1                            % from here on, level 1 = lowest of the chain
+    lev(k) = lev(kA + k - 1); sMed(k) = sMed(kA + k - 1);
+    tLo(k) = tLo(kA + k - 1); tHi(k) = tHi(kA + k - 1);
 end
 % lateral extent: overlap of the treads found (the bottom landing is wider)
 tA = -inf; tB = inf;

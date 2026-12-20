@@ -193,6 +193,16 @@ classdef tPlantModel < matlab.unittest.TestCase
             tc.verifyEqual(m, urdfMass(tc.Rb), 'RelTol', 1e-6);
         end
 
+        function lidarsHaveTheirMassAtTheSensorFrames(tc)
+            p = defaultParams(); q = homeConfiguration(tc.Rb); Tb = getTransform(tc.Rb, q, 'base_link');
+            for s = {'lidar_front', 'lidar_rear'; p.sensors.lid_f, p.sensors.lid_r}
+                T = Tb \ getTransform(tc.Rb, q, s{1}); d = s{2}.pitch_down;
+                tc.verifyEqual(getBody(tc.Rb, s{1}).Mass, p.sensors.l2.mass, 'AbsTol', 1e-9, s{1});
+                tc.verifyEqual(T(1:3, 4)', s{2}.xyz, 'AbsTol', 1e-6, s{1});
+                tc.verifyEqual(T(1:3, 3)', [cos(s{2}.yaw) * cos(d), 0, -sin(d)], 'AbsTol', 1e-6, s{1});
+            end
+        end
+
         function nfr02ComMatchesRigidBodyTree(tc)
             [q, ~] = tc.stateAt(numel(tc.Gt.t.Data));
             c = centerOfMass(tc.Rb, q);

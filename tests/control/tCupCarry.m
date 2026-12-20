@@ -77,6 +77,23 @@ classdef tCupCarry < matlab.unittest.TestCase
             end
         end
 
+        function cupIsCarriedFurtherAheadNoseDown(tc)
+            % body 30 deg nose down and shifted 0.17 m towards the cup, as at
+            % 16.8 s on S17 down (seed 19): the wrist came within 0.085 m of
+            % the joint 1 axis. Nose up (climb) nothing changes.
+            A = tc.A; K0 = tc.K; K0.fwd_dn = 0; rw = zeros(1, 2); Ks = {tc.K, K0};
+            for j = 1:2
+                off = settledOffset(tc, deg2rad(-30), Ks{j}) - [0.17; 0; 0];
+                Ry = [cosd(30) 0 sind(30); 0 1 0; -sind(30) 0 cosd(30)];
+                q = tc.K.q_home(:);
+                for i = 1:200, [q, ~, err] = armIkStep(q, Ry' * off, Ry', zeros(3, 1), zeros(3, 1), A.tcp, 2); end
+                tc.verifyLessThan(err, [1e-3; 1e-3]);
+                [p, R] = armFk(q);
+                rw(j) = norm(p(1:2) - (A.carry.l_wrist + A.tcp(1)) * R(1:2, 1) - [0.05; 0]);
+            end
+            tc.verifyGreaterThan(rw(1), rw(2) + 0.06);
+            tc.verifyEqual(settledOffset(tc, deg2rad(30), tc.K), settledOffset(tc, deg2rad(30), K0));
+        end
         function pitchRampDoesNotStepTheTiltRate(tc)
             % the planner's pitch ramps at 0.5 rad/s, on and off
             est = tc.est; est.q_WB = [1; 0; 0; 0]; est.p_WB = [0; 0; 0.55];
@@ -195,6 +212,17 @@ classdef tCupCarry < matlab.unittest.TestCase
     end
 end
 
+function off = settledOffset(tc, pitch, K)
+% Cup offset from a standing base (world axes) after 8 s at this pitch.
+est = tc.est; est.q_WB = [1; 0; 0; 0]; est.p_WB = [0; 0; 0.55];
+est.q(13:18) = tc.K.q_home(:);
+est.p_tcp = est.p_WB + armFk(est.q(13:18));
+cp = cupPlanInit(); ee = stubData('EeRefBus');
+for k = 1:400
+    [ee, cp] = cupPlan(cp, (k - 1) * 0.02, est, est.p_WB, zeros(3, 1), 0, 0, pitch, K, ee);
+end
+off = ee.p(:) - est.p_WB;
+end
 function [ee, p, q, a, est] = plan(tc, T, vx)
 est = tc.est;
 est.p_WB = [0; 0; 0.55]; est.q_WB = [1; 0; 0; 0];

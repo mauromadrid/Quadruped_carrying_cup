@@ -22,6 +22,7 @@ params.sensors.lid_r = struct('xyz', [-0.41 0 0.05], 'yaw', pi, 'pitch_down', de
 params.sensors.l2 = struct('fov_pol', deg2rad(96), ...  % dome half-angle from the axis (360 x 96 deg)
     'n_az', 160, 'n_pol', 40, ...                       % 6400 points per 10 Hz frame (L2: 64 kpts/s)
     'r_min', 0.05, 'r_max', 30, 'nmax', 8192, ...
+    'mass', 0.230, 'size', [0.075 0.075 0.065], ...     % kg, m, each lidar (L2 datasheet)
     'sigma', 0.01);                                     % m, range noise (L2 accuracy +-2 cm; sigma assumed)          % blind zone, range, LIDAR_NMAX
 
 % Body stereo camera (contracts 2.1, fun-task-options): front face above the

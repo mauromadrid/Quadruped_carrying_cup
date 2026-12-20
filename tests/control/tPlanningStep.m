@@ -168,6 +168,89 @@ classdef tPlanningStep < matlab.unittest.TestCase
             tc.assumeTrue(any(sw));                 % stance legs keep the foothold they landed on
             tc.verifyGreaterThan(td(1, sw) - log.p(end, 1), tc.P.p_nom(1, sw));
         end
+
+        function bodyTiltsNoMoreThanTheStairsGoingDown(tc)
+            % commanded 52 deg on 32 deg stairs: a front foot hit the edge of its tread (S17 down, seed 18)
+            P = tc.P; slope = atan2(0.17, 0.28);
+            [~, tilt] = treadFlips(tc, P);
+            tc.verifyLessThanOrEqual(tilt, slope + P.pitch_over + 1e-6);
+            tc.verifyGreaterThan(tilt, 0.8 * slope);
+            P.pitch_over = pi / 2;
+            [~, tilt] = treadFlips(tc, P);
+            tc.verifyGreaterThan(tilt, slope + tc.P.pitch_over + deg2rad(2));     % the limit is needed
+        end
+
+        function rearFeetFollowTheFrontFeetDown(tc)
+            % both rear feet still on the landing while a front foot went to
+            % the third step down (S17 down, seeds 16, 18 and 19)
+            P = tc.P; gap = 0; gapOff = 0; Poff = P; Poff.leave_gap = inf;
+            for dx = 0:0.07:0.21                         % start at different distances from the edge
+                [~, ~, g1] = treadFlips(tc, P, dx); gap = max(gap, g1);
+                [~, ~, g0] = treadFlips(tc, Poff, dx); gapOff = max(gapOff, g0);
+            end
+            tc.verifyLessThanOrEqual(gap, 2);
+            tc.verifyGreaterThan(gapOff, 2);             % the rule is needed
+        end
+
+        function bodyHeightOnTheStairs(tc)
+            % body height difference with and without P.h_back and P.h_climb, mid-flight:
+            % down backward, down forward, up forward
+            P0 = tc.P; P0.h_back = 0; P0.h_climb = 0; dz = zeros(1, 3);
+            st = tc.stairs; st.detected = true; st.n_steps = int32(6); st.direction = [1; 0]; st.landing_z = [0; 1.02];
+            for k = 1:6
+                st.riser_h(k) = 0.17;
+                st.nosing(:, 1, k) = [1 + 0.28 * (k - 1); -0.6; 0.17 * k];
+                st.nosing(:, 2, k) = [1 + 0.28 * (k - 1); 0.6; 0.17 * k];
+            end
+            st.tread_d(1:5) = 0.28;
+            c = [0 -1; pi -1; 0 4];                          % heading, goal x
+            for j = 1:3
+                z = zeros(1, 2);
+                for v = 1:2
+                    m = tc.mission; m.gait = GaitType.CRAWL; m.goal_pose = [c(j, 2); 0; tc.P.h_stand; c(j, 1)];
+                    e = tc.est; e.q_WB = [cos(c(j, 1) / 2); 0; 0; sin(c(j, 1) / 2)];
+                    e.p_feet(1:2, :) = cos(c(j, 1)) * e.p_feet(1:2, :);
+                    e.p_feet = e.p_feet + [1.7; 0; 0.425]; s = planningInit(); Pv = tc.P; if v == 2, Pv = P0; end
+                    for n = 1:150
+                        e.p_WB = [1.7; 0; 0.425 + tc.P.h_stand]; e.com_W = e.p_WB;
+                        [~, ~, ~, ~, ~, s] = planningStep(s, (n - 1) * tc.P.dt, e, m, st, Pv);
+                    end
+                    z(v) = s.p_ref(3);
+                end
+                dz(j) = z(1) - z(2);
+            end
+            tc.verifyEqual(dz, [tc.P.h_back 0 -tc.P.h_climb], 'AbsTol', 2e-3);
+        end
+
+        function climbAimsShortOfTheNextRiser(tc)
+            % the feet land past their target: on the way up they aim P.aim_short
+            % before the middle of the tread, still clear of the nosing
+            P0 = tc.P; P0.aim_short = 0;
+            [riser, nosing] = climbTargets(tc, tc.P); riser0 = climbTargets(tc, P0);
+            tc.verifyGreaterThan(numel(riser), 12);
+            tc.verifyEqual(min(riser) - min(riser0), tc.P.aim_short, 'AbsTol', 1e-3);
+            tc.verifyGreaterThan(min(riser), 0.15);
+            tc.verifyGreaterThan(min(nosing), 0.09);
+        end
+
+        function climbKeepsOffTheFirstRiser(tc)
+            % last footholds on the bottom landing, for several start distances
+            P0 = tc.P; P0.first_min = 0; g = inf; g0 = inf;
+            for x1 = 0.90:0.05:1.20
+                g = min(g, landingGap(tc, x1, tc.P)); g0 = min(g0, landingGap(tc, x1, P0));
+            end
+            tc.verifyGreaterThan(g, tc.P.first_min - 0.005);
+            tc.verifyLessThan(g0, 0.09);                    % the case does test the rule
+        end
+
+        function footOnTheFloorDoesNotGoBackUp(tc)
+            % the next foothold of a rear foot on the floor fell on the first
+            % step: the body rose for it and stretched the leg to its stop
+            for dx = 0:0.07:0.21
+                [~, ~, ~, up] = treadFlips(tc, tc.P, dx);
+                tc.verifyEqual(up, 0);
+            end
+        end
     end
 end
 
@@ -205,9 +288,13 @@ for k = 1:round(26 / P.dt)
 end
 end
 
-function n = treadFlips(tc, P)
+function [n, tilt, gap, up] = treadFlips(tc, P, dx)
 % Times a target changes tread during a swing: crawl down six steps, with
-% the body speed swaying against its reference.
+% the body speed swaying against its reference. tilt: steepest body reference (rad).
+% gap: most steps from the lowest leading foot up to the lower of the two trailing feet. up: planner
+% steps with a foothold above a foot that stands on the floor. dx: start this much further back.
+if nargin < 3, dx = 0; end
+gap = 0; up = 0;
 st = tc.stairs; st.detected = true; st.n_steps = int32(6); st.direction = [1; 0]; st.landing_z = [0; 1.02];
 for k = 1:6
     st.riser_h(k) = 0.17;
@@ -216,14 +303,18 @@ for k = 1:6
 end
 st.tread_d(1:5) = 0.28;
 m = tc.mission; m.gait = GaitType.CRAWL; m.goal_pose = [-1; 0; P.h_stand; 0];
-s = planningInit(); est = tc.est; n = 0; zPrev = zeros(1, 4); pTd = est.p_feet; was = true(4, 1);
-d = [3.2; 0; 1.02];
+s = planningInit(); est = tc.est; n = 0; tilt = 0; zPrev = zeros(1, 4); pTd = est.p_feet; was = true(4, 1);
+d = [3.2 + dx; 0; 1.02];
 est.p_WB = est.p_WB(:) + d; est.com_W = est.com_W(:) + d; est.p_feet = est.p_feet + d; pTd = est.p_feet;
 for k = 1:round(40 / P.dt)
     t = (k - 1) * P.dt;
     if s.init, est.p_WB = s.p_ref; est.com_W = s.p_ref; end
     est.v_WB = s.v_ref + [0.15 * sin(2 * pi * 3 * t); 0; 0];
     [g, fh, ~, ~, ~, s] = planningStep(s, t, est, m, st, P);
+    tilt = max(tilt, abs(s.pitch));
+    z = est.p_feet(3, :) / 0.17; lead = tc.P.p_nom(1, :) < 0;        % walks down backwards
+    gap = max(gap, round(min(z(~lead)) - min(z(lead))));
+    up = up + any(est.p_feet(3, :) < 0.05 & fh.p_touchdown(3, :) > 0.1);
     for i = 1:4
         if ~g.stance(i)
             n = n + (~was(i) && abs(fh.p_touchdown(3, i) - zPrev(i)) > P.step_dz);
@@ -234,5 +325,54 @@ for k = 1:round(40 / P.dt)
         end
     end
     was = g.stance(:);
+end
+end
+
+function [riser, nosing] = climbTargets(tc, P)
+% Distance of every landing on a tread to the next riser and to the nosing behind, crawl up six steps.
+x1 = 1; st = tc.stairs; st.detected = true; st.n_steps = int32(6); st.direction = [1; 0]; st.landing_z = [0; 1.02];
+for k = 1:6
+    st.riser_h(k) = 0.17;
+    st.nosing(:, 1, k) = [x1 + 0.28 * (k - 1); -0.6; 0.17 * k];
+    st.nosing(:, 2, k) = [x1 + 0.28 * (k - 1); 0.6; 0.17 * k];
+end
+st.tread_d(1:5) = 0.28; xr = x1 + 0.28 * (0:5);
+m = tc.mission; m.gait = GaitType.CRAWL; m.goal_pose(1) = 4;
+s = planningInit(); est = tc.est; pTd = est.p_feet; was = true(4, 1); riser = []; nosing = [];
+for k = 1:round(36 / P.dt)
+    if s.init, est.p_WB = s.p_ref; est.v_WB = s.v_ref; est.com_W = s.p_ref; end
+    [g, fh, ~, ~, ~, s] = planningStep(s, (k - 1) * P.dt, est, m, st, P);
+    for i = 1:4
+        if ~g.stance(i), pTd(:, i) = fh.p_touchdown(:, i); end
+        if g.stance(i) && ~was(i)
+            est.p_feet(:, i) = pTd(:, i); x = pTd(1, i); j = sum(x >= xr);
+            if j >= 1 && j <= 5, riser(end + 1) = xr(j + 1) - x; nosing(end + 1) = x - xr(j); end %#ok<AGROW>
+        end
+    end
+    was = g.stance(:);
+end
+end
+
+function g = landingGap(tc, x1, P)
+% Smallest distance of a landing on the bottom landing to the first riser at x1, crawl up.
+st = tc.stairs; st.detected = true; st.n_steps = int32(6); st.direction = [1; 0]; st.landing_z = [0; 1.02];
+for k = 1:6
+    st.riser_h(k) = 0.17;
+    st.nosing(:, 1, k) = [x1 + 0.28 * (k - 1); -0.6; 0.17 * k];
+    st.nosing(:, 2, k) = [x1 + 0.28 * (k - 1); 0.6; 0.17 * k];
+end
+st.tread_d(1:5) = 0.28; m = tc.mission; m.gait = GaitType.CRAWL; m.goal_pose(1) = 4;
+s = planningInit(); est = tc.est; pTd = est.p_feet; was = true(4, 1); g = inf;
+for k = 1:round(26 / P.dt)
+    if s.init, est.p_WB = s.p_ref; est.v_WB = s.v_ref; est.com_W = s.p_ref; end
+    [gt, fh, ~, ~, ~, s] = planningStep(s, (k - 1) * P.dt, est, m, st, P);
+    for i = 1:4
+        if ~gt.stance(i), pTd(:, i) = fh.p_touchdown(:, i); end
+        if gt.stance(i) && ~was(i)
+            est.p_feet(:, i) = pTd(:, i);
+            if pTd(1, i) < x1, g = min(g, x1 - pTd(1, i)); end
+        end
+    end
+    was = gt.stance(:);
 end
 end

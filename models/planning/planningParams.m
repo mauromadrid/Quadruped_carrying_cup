@@ -48,12 +48,18 @@ P.yaw_rate_max = 0.4;                         % rad/s
 P.z_rate = 0.15;                              % m/s, stand-up / height change
 P.pitch_rate = 0.5;                           % rad/s, body pitch reference rate on stairs
 P.pitch_gain = 1.0;                           % body pitch = this share of the stair slope (0.75 fell on the first step)
+P.pitch_over = deg2rad(3);                     % going down, the body tilts at most this much more than the stairs
 P.fh_bias = 0.05;                             % m, foothold zone choice biased this far in the direction of travel
 P.stair_reach = 0.6;                          % m, stair stride used from this far before the first riser to past the last
 P.m_nosing = 0.07;                            % m, foothold centre past a nosing (STR-04 >= 4/6 cm + margin)
 P.m_nosing_dn = 0.12;                        % m, nosing margin going down (feet land past the target)
+P.leave_gap = 2;                               % crawl down: a rear foot leaves the top landing once both front feet stand this many steps below it
+P.aim_short = 0.02;                           % m, crawl up: footholds this far short of the middle of the tread (feet land past the target)
+P.h_climb = 0.01;                             % m, crawl up: body this much lower, keeps the knees bent with P.aim_short
+P.h_back = 0.02;                              % m, body this much higher when walking down backward (shins clear of the step edges)
 P.m_riser = 0.07;                             % m, foothold centre short of a riser face (STR-04 >= 2/3 cm + foot radius)
 P.fh_one_tread = true;                        % crawl up stairs: each swing from a tread goes exactly one tread up
+P.first_min = 0.15;                           % m, crawl up: no foothold on the bottom landing closer than this to the first riser
 P.first_gap = 0.20;                           % m, crawl up: the last step before the stairs ends about this far from the first riser (0 = off)
 P.rise_after_feet = true;                     % crawl up: the body rises for a front leg only once its foot steps up (else the knee straightens fully)
 P.fh_crawl_ref = true;                        % crawl: footholds from the reference hips (not the swaying measured body)
@@ -61,6 +67,12 @@ P.fh_stairs_ref = false;                      % on stairs, foothold position alo
 P.fh_hold_swing = false;                      % on stairs, hold each swing's foothold from its liftoff (no retarget across a riser)
 P.fh_hold_tread = true;                       % crawl on stairs: a swing keeps the tread it started for
 P.step_dz = 0.04;                             % m, footholds further apart in height than this are on different treads
+P.guard = struct( ...                         % rejection of impossible stair models and footholds (stairGuard.m)
+    'dz_foot', 0.06, ...                      % m, model against the height of a standing foot
+    'edge', 0.05, ...                         % m, feet this close to a step edge are not compared
+    'n_sig', 3, ...                           % interval half width in standard deviations of the measured step heights
+    'dz_min', 0.04, ...                       % m, but at least this (few steps say little about the spread)
+    'riser_max', 0.30);                       % m, foothold height change at most, until two steps are measured
 P.k_raibert = 0.2;                           % s, velocity-error foothold gain
 P.v_err_max = 0.15;                          % m/s, velocity error used for footholds at most
 P.t_start = 0.04;                             % s, first liftoff delay after a gait change
@@ -73,8 +85,8 @@ qh = [0; 1.45; -0.65; -0.8; 0; 0];             % carry posture: joints for the c
 for i = 1:50
     qh = armIkStep(qh, A.carry.home(:), eye(3), zeros(3, 1), zeros(3, 1), A.tcp, 2);
 end
-P.cup = struct('home', A.carry.home, 'q_home', qh, 'k_pitch', A.carry.k_pitch, 'w_th', 5, 'w', 5, 't_deploy', 2.5, 't_settle', 0.5, 'tau_d', 2, ...
-    'dt', P.dt, 'g', p.g);                    % w rad/s, times s
+P.cup = struct('home', A.carry.home, 'q_home', qh, 'k_pitch', A.carry.k_pitch, 'fwd_dn', 0.35, 'w_th', 5, 'w', 5, 't_deploy', 2.5, 't_settle', 0.5, 'tau_d', 2, ...
+    'dt', P.dt, 'g', p.g);                    % w rad/s, times s; fwd_dn m per rad of carry pitch, nose down
 P.keepup = struct('tcp_home', A.tcp_home, 'offset', A.offset', 'apex', 0.35, 'k_xy', 1.0, ...
     'tilt_max', deg2rad(20), 'v_max', 2.0, 'reach', 0.12, 't_min', 0.02);
 dd = Simulink.data.dictionary.open('interfaces.sldd');
