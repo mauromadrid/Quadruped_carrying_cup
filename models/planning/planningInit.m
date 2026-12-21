@@ -24,4 +24,5 @@ s.shift = zeros(2, 1);   % crawl body shift, world-frame xy offset from p_ref
 s.t_lo = 1e9 * ones(4, 1);
 s.t_td = 1e9 * ones(4, 1);
 s.cup = cupPlanInit();    % cup path (cupPlan)
+s.grasp = graspPlanInit(); % pick-up arm path (graspPlan)
 end

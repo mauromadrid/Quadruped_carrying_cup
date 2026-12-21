@@ -31,8 +31,20 @@ for i = 1:numel(used)
 end
 add_line(mdl, 'Mapper/1', 'map/1');
 add_line(mdl, 'Mapper/2', 'stairs/1');
-add_line(mdl, 'Mapper/3', 'objects/1');
-% map log: a triggered subsystem samples the map on each tick toggle; the
+% cup and pedestal from the wrist depth camera (cupFind.m) at TS_MAP
+addMatlabFunction(mdl, 'CupFinder', [760 120 900 200], ...
+    {'function objects = fcn(wd, est, obj)', ...
+     'persistent s', ...
+     'if isempty(s), s = struct(''n'', 0, ''p'', zeros(3, 1)); end', ...
+     '[objects, s] = cupFind(s, wd, est, obj, P.cup);'}, ...
+    {'wd', 'Bus: WristDepthBus'; 'est', 'Bus: RobotStateBus'; 'obj', 'Bus: ObjectPosesBus'; 'objects', 'Bus: ObjectPosesBus'}, 'TS_MAP', {'P'});
+add_block('simulink/Signal Attributes/Rate Transition', [mdl '/rt_wrist_depth'], ...
+    'Position', [600 125 630 150], 'OutPortSampleTime', 'TS_MAP', 'Deterministic', 'off');   % 30 ms -> 100 ms: not a multiple, the newest frame is taken
+add_line(mdl, 'wrist_depth/1', 'rt_wrist_depth/1');
+add_line(mdl, 'rt_wrist_depth/1', 'CupFinder/1');
+add_line(mdl, 'rt_est/1', 'CupFinder/2');
+add_line(mdl, 'Mapper/3', 'CupFinder/3');
+add_line(mdl, 'CupFinder/1', 'objects/1');% map log: a triggered subsystem samples the map on each tick toggle; the
 % signal inside is logged as 'map' (only at those events, not at 10 Hz)
 ml = [mdl '/map_log'];
 add_block('simulink/Ports & Subsystems/Triggered Subsystem', ml, 'Position', [760 300 860 360]);
@@ -64,6 +76,7 @@ add_line(mdl, 'est/1', 'rt_est_ball/1');
 add_line(mdl, 'rt_est_ball/1', 'BallEkf/3');
 add_line(mdl, 'BallEkf/1', 'ball/1');
 used{end + 1} = 'ball_det';
+used{end + 1} = 'wrist_depth';
 names = fieldnames(ports.in);
 for i = 1:numel(names)
     if ~any(strcmp(names{i}, used))

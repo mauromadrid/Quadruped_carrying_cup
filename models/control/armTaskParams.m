@@ -43,4 +43,10 @@ C.t_hold = 0.04;                          % s, longest extrapolation of the 50 H
 C.pay_mass = p.cup.mass_water + p.cup.mass_cup;
 C.pay_com = p.robot.tcp_offset(:) + [0; 0; p.cup.height / 2 - 0.03];   % as plantParams P.cup.com
 A.carry = C;
+% GRASP (pick-up): gripper opening before the close phase, and below which it holds the cup
+A.grasp_seed = [-1; 1; -1; 0; 0; 0];      % rad, GRASP inverse-kinematics start (reaches the pedestal side, reachCheck)
+A.grasp_q_min = A.q_min; A.grasp_q_min(1) = -2.0;   % rad, GRASP joint range: base joint turned to the right (pedestal side),
+A.grasp_q_max = A.q_max; A.grasp_q_max(1) = 0.3;    % else the IK can wander into the branch facing back (seed 1)
+A.grip_open = 0.8;                        % rad (gripper_cmd)
+A.grip_closed = p.cup.grip_closed;
 end

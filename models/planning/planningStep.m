@@ -1,4 +1,4 @@
-function [gait, fh, body, ee, post, s] = planningStep(s, t, est, mission, stairs, P, ball)
+function [gait, fh, body, ee, post, s] = planningStep(s, t, est, mission, stairs, P, ball, objects)
 %PLANNINGSTEP One 50 Hz step of planning: gait clock, Raibert footholds,
 %   body reference toward mission.goal_pose, nominal posture.
 %   Terrain comes from the perceived stair model (stairs, StairModelBus;
@@ -103,7 +103,7 @@ end
 
 % --- body reference -------------------------------------------------------------
 vmax = 0;
-if walking && mission.mode == MissionMode.WALK
+if walking && walkMode(mission.mode)
     vmax = G.vmax;
     % on stairs: one tread per gait cycle, so every leg moves up one step
     % each cycle (a shorter stride left the front feet stuck on a tread)
@@ -182,7 +182,7 @@ dz = min(max(zGoal - s.p_ref(3), -P.z_rate * dt), P.z_rate * dt);
 s.p_ref(3) = s.p_ref(3) + dz;
 s.v_ref(3) = dz / dt;
 yawGoal = s.yaw;
-if mission.mode == MissionMode.WALK
+if walkMode(mission.mode)
     yawGoal = mission.goal_pose(4);
 end
 eyaw = atan2(sin(yawGoal - s.yaw), cos(yawGoal - s.yaw));
@@ -464,6 +464,11 @@ end
 ee = P.tpl.ee;
 ee.task = EeTask.POSTURE;
 ee.q = [1; 0; 0; 0];
+if mission.ee_task == EeTask.GRASP && nargin > 7
+    [ee, s.grasp] = graspPlan(s.grasp, t, est, objects, P.grasp, ee);
+else
+    s.grasp.init = false;
+end
 if mission.ee_task == EeTask.CARRY_CUP
     [ee, s.cup] = cupPlan(s.cup, t, est, s.p_ref, s.v_ref, s.yaw, s.yaw_rate, s.pitch, P.cup, ee);
 else
@@ -476,6 +481,11 @@ end
 post = P.tpl.post;
 post.q_nom = P.q_stand;
 post.w_posture = ones(18, 1);
+end
+
+function b = walkMode(m)
+% Mission modes in which the body walks toward mission.goal_pose.
+b = m == MissionMode.WALK || m == MissionMode.APPROACH_PEDESTAL || m == MissionMode.CLIMB || m == MissionMode.DESCEND;
 end
 
 function [p, v] = shiftMove(p, v, goal, w, dt)

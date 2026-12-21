@@ -276,7 +276,24 @@ set_param([m '/cup_mass'], 'InertiaType', 'Custom', 'Mass', 'RT.cup_mass', 'Mass
     'MomentsOfInertia', 'RT.cup_moi', 'MomentsOfInertia_conf', 'runtime', 'ProductsOfInertia', '[0 0 0]');
 connect(m, 'cup_tf', 'R1', 'cup_mass', 'R1');
 senseFrame(m, 'cup_tf', {'SenseQ', 'SenseXYZ', 'SenseXYZDot', 'SenseOmega', 'SenseXYZDDot'}, 'cup', 'R1');
-
+% Pick-up (CUP-08): load of the picked-up cup on the cup frame, [F; tau] in W
+% (plantCupWrench.m, zero until the grasp latches).
+add_block('simulink/Sources/In1', [m '/cup_wrench']);
+add_block('simulink/Signal Routing/Demux', [m '/cw_demux'], 'Outputs', '[3 3]');
+add_line(m, 'cup_wrench/1', 'cw_demux/1');
+add_block('nesl_utility/Simulink-PS Converter', [m '/cw_f']);
+add_block('nesl_utility/Simulink-PS Converter', [m '/cw_t']);
+% the 500 Hz wrench enters the continuous mechanics through a 2 ms first-order filter
+set_param([m '/cw_f'], 'Unit', 'N', 'FilteringAndDerivatives', 'filter', 'InputFilterTimeConstant', '0.002');
+set_param([m '/cw_t'], 'Unit', 'N*m', 'FilteringAndDerivatives', 'filter', 'InputFilterTimeConstant', '0.002');
+add_line(m, 'cw_demux/1', 'cw_f/1');
+add_line(m, 'cw_demux/2', 'cw_t/1');
+add_block('sm_lib/Forces and Torques/External Force and Torque', [m '/cup_load']);
+set_param([m '/cup_load'], 'EnableForce', 'on', 'ForceResolutionFrame', 'World', ...
+    'EnableTorque', 'on', 'TorqueResolutionFrame', 'World');
+connect(m, 'cw_f', 'R1', 'cup_load', 'L1');
+connect(m, 'cw_t', 'R1', 'cup_load', 'L2');
+connect(m, 'cup_tf', 'R1', 'cup_load', 'R1');
 % Whole-robot CoM (grounded ground slab excluded)
 add_block('sm_lib/Body Elements/Inertia Sensor', [m '/com_sensor']);
 set_param([m '/com_sensor'], 'SensorExtent', 'Mechanism', 'ExcludeGroundedBodies', 'on', ...
@@ -404,9 +421,50 @@ add_line(mdl, sprintf('Mechanics/%d', mo.qd), 'Actuation/3');
 
 % Slosh pendulum: continuous states in Simulink integrators, driven by the
 % cup frame motion (plantSlosh.m).
+% Pick-up (CUP-08): the cup on the pedestal and the grasp latch (plantCupObject),
+% one step late into GroundTruth, Slosh and the cup load on the hand.
+mf(mdl, 'CupObject', [1000 960 1100 1020], ...
+    {'function co = fcn(g)', ...
+     'persistent lat', ...
+     'if isempty(lat), lat = false; end', ...
+     '[lat, pc, qc] = plantCupObject(lat, g, plantWithRun(P, RT));', ...
+     'co = [double(lat); pc; qc];'}, {}, 'TS_CTRL');
+ch = sfroot().find('-isa', 'Stateflow.EMChart', 'Path', [mdl '/CupObject']);
+set(ch.find('-isa', 'Stateflow.Data', 'Name', 'g'), 'DataType', 'Bus: GroundTruthBus');
+add_block('simulink/Discrete/Unit Delay', [mdl '/cup_obj_delay'], 'Position', [1130 975 1160 1005], ...
+    'SampleTime', 'TS_CTRL', 'InitialCondition', '[0; 0; 0; 0; 1; 0; 0; 0]');
+add_line(mdl, 'CupObject/1', 'cup_obj_delay/1');
+mf(mdl, 'CupWrench', [240 600 340 660], ...
+    {'function w = fcn(co, cup)', ...
+     'persistent af', ...
+     'if isempty(af), af = zeros(3, 1); end', ...
+     '[w, af] = plantCupWrench(co(1) > 0.5, cup, af, plantWithRun(P, RT));'}, {}, 'TS_CTRL');
+add_line(mdl, 'cup_obj_delay/1', 'CupWrench/1');
+add_line(mdl, slowPort(mdl, 'Mechanics', mo.cup, P), 'CupWrench/2');
+add_block('simulink/Discrete/Unit Delay', [mdl '/cup_wrench_delay'], 'Position', [360 615 390 645], ...
+    'SampleTime', 'TS_CTRL', 'InitialCondition', 'zeros(6, 1)');
+add_line(mdl, 'CupWrench/1', 'cup_wrench_delay/1');
+if P.local_solver                          % into the discrete mechanics at its own rate
+    add_block('simulink/Signal Attributes/Rate Transition', [mdl '/rt_cup_wrench'], 'Position', [400 615 420 645], ...
+        'OutPortSampleTime', num2str(P.local_ts));
+    add_line(mdl, 'cup_wrench_delay/1', 'rt_cup_wrench/1');
+    add_line(mdl, 'rt_cup_wrench/1', 'Mechanics/2');
+else
+    % the held 500 Hz wrench reaches the continuous mechanics through a block
+    % that runs continuously (inherits from a clock: no algebraic loop through the mechanics)
+    mf(mdl, 'cup_wrench_hold', [400 600 460 640], {'function y = fcn(w, t)', 'y = w + 0 * t;'}, {}, '-1', false);
+    add_block('simulink/Sources/Clock', [mdl '/cup_clock'], 'Position', [340 625 360 645]);
+    add_line(mdl, 'cup_wrench_delay/1', 'cup_wrench_hold/1');
+    add_line(mdl, 'cup_clock/1', 'cup_wrench_hold/2');
+    add_line(mdl, 'cup_wrench_hold/1', 'Mechanics/2');
+end
+
 mf(mdl, 'Slosh', [480 460 600 540], ...
-    {'function [dx, so] = fcn(x, cup)', ...
-     '[dx, so] = plantSlosh(x, cup, plantWithRun(P, RT));'}, {}, '-1');
+    {'function [dx, so] = fcn(x, cup, co)', ...
+     'Pr = plantWithRun(P, RT);', ...
+     'Pr.cup.held = Pr.cup.held || co(1) > 0.5;   % picked up: the water moves with the hand from the grasp on', ...
+     '[dx, so] = plantSlosh(x, cup, Pr);'}, {}, '-1');
+add_line(mdl, 'cup_obj_delay/1', 'Slosh/3');
 add_block('simulink/Continuous/Integrator', [mdl '/slosh_x'], 'InitialCondition', 'zeros(4,1)', ...
     'Position', [640 460 670 490]);
 add_line(mdl, 'Slosh/1', 'slosh_x/1');
@@ -418,8 +476,8 @@ mf(mdl, 'Sensors', [800 40 960 240], ...
     {'function s = fcn(t, q, qd, tau_motor, imu, fc, cup)', ...
      's = plantSensors(t, q, qd, tau_motor, imu, fc, cup, plantWithRun(P, RT));'}, {'s', 'Bus: SensorBus'}, 'TS_CTRL');
 mf(mdl, 'GroundTruth', [800 300 960 560], ...
-    {'function g = fcn(t, q, qd, tau_motor, base, feet, fc, tcp, trunk_hit, com, cup, xs, so, xb)', ...
-     'g = plantGroundTruth(t, q, qd, tau_motor, base, feet, fc, tcp, trunk_hit, com, cup, xs, so, xb, plantWithRun(P, RT));'}, ...
+    {'function g = fcn(t, q, qd, tau_motor, base, feet, fc, tcp, trunk_hit, com, cup, xs, so, xb, co)', ...
+     'g = plantGroundTruth(t, q, qd, tau_motor, base, feet, fc, tcp, trunk_hit, com, cup, xs, so, xb, co, plantWithRun(P, RT));'}, ...
     {'g', 'Bus: GroundTruthBus'}, 'TS_CTRL');
 add_line(mdl, 'clock/1', 'Sensors/1');
 add_line(mdl, slowPort(mdl, 'Mechanics', mo.q, P), 'Sensors/2');
@@ -464,7 +522,27 @@ add_block('simulink/Discrete/Unit Delay', [mdl '/ball_delay'], 'Position', [1130
     'SampleTime', 'TS_CTRL', 'InitialCondition', 'zeros(8, 1)');
 add_line(mdl, 'Ball/1', 'ball_delay/1');
 add_line(mdl, 'ball_delay/1', 'GroundTruth/14');
-% Body stereo ball detections at TS_BALL with the capture latency: the
+add_line(mdl, 'cup_obj_delay/1', 'GroundTruth/15');
+add_line(mdl, 'GroundTruth/1', 'CupObject/1');
+% Wrist depth camera at TS_CAM (plantWristDepth.m): pedestal and cup for the pick-up.
+add_block('simulink/Signal Attributes/Rate Transition', [mdl '/rt_wristcam'], ...
+    'Position', [1000 1060 1030 1085], 'OutPortSampleTime', 'TS_CAM');
+add_line(mdl, 'GroundTruth/1', 'rt_wristcam/1');
+add_block('simulink/Signal Attributes/Rate Transition', [mdl '/rt_wristcam_co'], ...
+    'Position', [1000 1100 1030 1125], 'OutPortSampleTime', 'TS_CAM');
+add_line(mdl, 'cup_obj_delay/1', 'rt_wristcam_co/1');
+mf(mdl, 'WristCam', [1060 1050 1160 1130], ...
+    {'function wd = fcn(g, co)', ...
+     'Pr = plantWithRun(P, RT);', ...
+     'if Pr.pick', ...
+     '    wd = plantWristDepth(g, co(1) > 0.5, Pr, randn(size(P.wd0.depth)));', ...
+     'else', ...
+     '    wd = P.wd0;', ...
+     'end'}, {'wd', 'Bus: WristDepthBus'}, 'TS_CAM');
+ch = sfroot().find('-isa', 'Stateflow.EMChart', 'Path', [mdl '/WristCam']);
+set(ch.find('-isa', 'Stateflow.Data', 'Name', 'g'), 'DataType', 'Bus: GroundTruthBus');
+add_line(mdl, 'rt_wristcam/1', 'WristCam/1');
+add_line(mdl, 'rt_wristcam_co/1', 'WristCam/2');% Body stereo ball detections at TS_BALL with the capture latency: the
 % output is the newest detection captured at least P.stereo.ball_latency ago.
 add_block('simulink/Signal Attributes/Rate Transition', [mdl '/rt_ballcam'], ...
     'Position', [1000 860 1030 885], 'OutPortSampleTime', 'TS_BALL');
@@ -539,6 +617,7 @@ for i = 1:numel(slot.out)
         case 'lidar_f', add_line(mdl, 'Lidar/1', [sig '/1']);
         case 'lidar_r', add_line(mdl, 'Lidar/2', [sig '/1']);
         case 'ball_det', add_line(mdl, 'BallCam/1', [sig '/1']);
+        case 'wrist_depth', add_line(mdl, 'WristCam/1', [sig '/1']);
         otherwise
             c = [mdl '/const_' sig];
             add_block('simulink/Sources/Constant', c, 'Position', [1050 y 1130 y + 20]);

@@ -12,7 +12,8 @@ function out = replayRun(which, opts)
 %   Panels: a chase view of the robot with the stairs as they really are (ground
 %   truth), the points of the last second of both lidars (front orange, rear
 %   blue) and the stairs the robot detected (red); what the body stereo camera
-%   sees from its own pose; the cup's spill margin. Raw lidar frames are not
+%   sees from its own pose; the cup's spill margin. In a pick-up run, also the
+%   pedestal, with the cup standing on it until the hand grasps it. Raw lidar frames are not
 %   logged (size), so the points are computed again from the logged robot
 %   state with the plant's own lidar model (plantLidarFrames), without the
 %   range noise.
@@ -82,6 +83,17 @@ for ax = [S.main S.cam]
     camproj(ax, 'perspective'); ax.CameraUpVector = [0 0 1];
     stairs3(ax, S.E);
 end
+S.pick = isfield(info.cfg, 'cupPick') && info.cfg.cupPick && isfield(sc, 'pedestal_pose');
+if S.pick                                    % pedestal of the pick-up (CUP-08), turned by its yaw
+    pp = double(sc.pedestal_pose(:))'; d = p.pedestal.size / 2;
+    Rz = [cos(pp(4)) -sin(pp(4)); sin(pp(4)) cos(pp(4))];
+    xy = (Rz * [-d(1) d(1) d(1) -d(1); -d(2) -d(2) d(2) d(2)])' + pp(1:2);
+    v = [xy zeros(4, 1); xy pp(3) * ones(4, 1)];
+    for ax = [S.main S.cam]
+        patch('Parent', ax, 'Vertices', v, 'Faces', [1 2 3 4; 5 6 7 8; 1 2 6 5; 2 3 7 6; 3 4 8 7; 4 1 5 8], ...
+            'FaceColor', [0.72 0.62 0.50], 'EdgeColor', [0.45 0.40 0.35], 'FaceLighting', 'flat');
+    end
+end
 S.cup = gobjects(1, 2); S.pts = gobjects(1, 2);
 [X, Y, Z] = cylinder([0.035 0.04], 24);
 S.cupXYZ = {X, Y, Z * 0.1};
@@ -150,6 +162,10 @@ end
 % cup, while it is held
 held = isfield(g.cup, 'active') && g.cup.active(k) || any(abs(double(g.cup.spill_margin_est(k))) > 0);
 c = st.p_tcp;
+if S.pick && ~g.cup.active(k)              % pick-up run: the cup stands on the pedestal until grasped
+    held = true;
+    c = double(g.cup.p_cup(k, :))' - [0; 0; S.p.cup.grip_height];
+end
 for j = 1:2
     set(S.cup(j), 'XData', S.cupXYZ{1} + c(1), 'YData', S.cupXYZ{2} + c(2), 'ZData', S.cupXYZ{3} + c(3), 'Visible', onOff(held));
 end

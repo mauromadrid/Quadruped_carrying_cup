@@ -1,21 +1,31 @@
 function buildMission()
-%BUILDMISSION Generate models/mission/mission.slx: Stateflow chart STAND -> SCAN -> WALK -> DONE.
-%   Chart inputs are reduced signals (base height, map confidence, distance
-%   to the goal, controller health); missionCmd.m turns the mode into a
-%   MissionCmdBus. Runs at TS_PLAN.
+%BUILDMISSION Generate models/mission/mission.slx: the mission's Stateflow chart.
+%   STAND -> SCAN -> WALK -> DONE, or when the scan found stairs (the mission
+%   course, ENV-MISSION: the cup's pedestal stands before them; CUP-08, MIS-01):
+%   STAND -> SCAN -> APPROACH_PEDESTAL -> PICK_CUP -> CLIMB -> DONE; FAILED when
+%   the controller reports unhealthy or the pick-up takes too long. Chart
+%   inputs are reduced signals (base height, map confidence, distances to the
+%   goals, controller health, cup seen, gripper and hand height);
+%   missionCmd.m turns the mode into a MissionCmdBus. Runs at TS_PLAN.
 mdl = 'mission';
 [mdl, ports, file] = newOwnerModel(mdl);
 add_block('simulink/Sources/Digital Clock', [mdl '/clock'], 'Position', [200 10 240 30], 'SampleTime', 'TS_PLAN');
 % --- reduce the inputs -----------------------------------------------------
 addMatlabFunction(mdl, 'Inputs', [300 40 420 200], ...
-    {'function [z, conf, dist, healthy] = fcn(est, map, diag)', ...
+    {'function [z, conf, dist, healthy, dApp, seen, grip, lift, stairs, distTop] = fcn(est, map, diag, obj, st)', ...
      'z = est.p_WB(3);', ...
      'conf = map.confidence;', ...
      'dist = norm(est.p_WB(1:2) - P.goal(1:2));', ...
-     'healthy = double(diag.healthy);'}, ...
-    {'est', 'Bus: RobotStateBus'; 'map', 'Bus: ElevationMapBus'; 'diag', 'Bus: ControlDiagBus'}, 'TS_PLAN', {'P'});
-src = {'est', 'map', 'diag'};
-for i = 1:3
+     'healthy = double(diag.healthy);', ...
+     'dApp = norm(est.p_WB(1:2) - P.approach(1:2));', ...
+     'seen = double(obj.seen(1));', ...
+     'grip = est.gripper_q;', ...
+     'lift = est.p_tcp(3) - obj.p(3, 1);', ...
+     'stairs = double(st.detected);', ...
+     'distTop = norm(est.p_WB(1:2) - P.goal_top(1:2));'}, ...
+    {'est', 'Bus: RobotStateBus'; 'map', 'Bus: ElevationMapBus'; 'diag', 'Bus: ControlDiagBus'; 'obj', 'Bus: ObjectPosesBus'; 'st', 'Bus: StairModelBus'}, 'TS_PLAN', {'P'});
+src = {'est', 'map', 'diag', 'objects', 'stairs'};
+for i = 1:5
     s = [src{i} '/1'];
     if ~strcmp(get_param(ports.in.(src{i}), 'SampleTime'), 'TS_PLAN')
         p = get_param(ports.in.(src{i}), 'Position');
@@ -32,50 +42,61 @@ ch = sfroot().find('-isa', 'Stateflow.Chart', 'Path', [mdl '/MissionChart']);
 ch.ActionLanguage = 'MATLAB';
 ch.ChartUpdate = 'DISCRETE';
 ch.SampleTime = 'TS_PLAN';
-names = {'z', 'conf', 'dist', 'healthy'};
+names = {'z', 'conf', 'dist', 'healthy', 'dApp', 'seen', 'grip', 'lift', 'stairs', 'distTop'};
 for i = 1:numel(names)
     d = Stateflow.Data(ch); d.Name = names{i}; d.Scope = 'Input';
 end
 d = Stateflow.Data(ch); d.Name = 'mode'; d.Scope = 'Output';
 d.DataType = 'Enum: MissionMode'; d.Props.InitialValue = 'MissionMode.STAND';
 d = Stateflow.Data(ch); d.Name = 'nSwitch'; d.Scope = 'Output'; d.Props.InitialValue = '0';
+d = Stateflow.Data(ch); d.Name = 'carry'; d.Scope = 'Output'; d.Props.InitialValue = '0';   % the cup is in the hand (from CLIMB on)
 d = Stateflow.Data(ch); d.Name = 'P'; d.Scope = 'Parameter'; d.Tunable = true;   % non-tunable struct parameters cannot be code-generated
 st = struct();
-spec = {'STAND', 'mode = MissionMode.STAND;'
-        'SCAN',  'mode = MissionMode.SCAN;'
-        'WALK',  'mode = MissionMode.WALK;'
-        'DONE',  'mode = MissionMode.DONE;'
-        'FAILED', 'mode = MissionMode.FAILED;'};
+spec = {'STAND', 'mode = MissionMode.STAND;', [40 40]
+        'SCAN',  'mode = MissionMode.SCAN;', [210 40]
+        'WALK',  'mode = MissionMode.WALK;', [380 40]
+        'DONE',  'mode = MissionMode.DONE;', [720 40]
+        'FAILED', 'mode = MissionMode.FAILED;', [550 360]
+        'APPROACH_PEDESTAL', 'mode = MissionMode.APPROACH_PEDESTAL;', [210 200]
+        'PICK_CUP', 'mode = MissionMode.PICK_CUP;', [380 200]
+        'CLIMB', 'mode = MissionMode.CLIMB; carry = 1;', [550 200]};
 for k = 1:size(spec, 1)
     s = Stateflow.State(ch);
     s.Name = spec{k, 1};
     s.LabelString = sprintf('%s\nentry: %s nSwitch = nSwitch + 1;', spec{k, 1}, spec{k, 2});
-    s.Position = [40 + (k - 1) * 170, 40, 140, 70];
-    if k == 5, s.Position = [380 200 140 70]; end
+    s.Position = [spec{k, 3}, 150, 80];
     st.(spec{k, 1}) = s;
 end
 t = Stateflow.Transition(ch); t.Destination = st.STAND; t.DestinationOClock = 0;
 t.SourceEndpoint = t.DestinationEndpoint - [0 30]; t.MidPoint = t.DestinationEndpoint - [0 15];
+scanDone = '(after(P.t_scan_min, sec) && (conf >= P.map_conf_ok || after(P.t_scan_max, sec)))';
 tr = {'STAND', 'SCAN', '[after(P.t_stand, sec) && z > P.h_ok]'
-      'SCAN',  'WALK', '[after(P.t_scan_min, sec) && (conf >= P.map_conf_ok || after(P.t_scan_max, sec))]'
+      'SCAN',  'APPROACH_PEDESTAL', ['[stairs > 0.5 && ' scanDone ']']
+      'SCAN',  'WALK', ['[' scanDone ']']
       'WALK',  'DONE', '[dist < P.goal_tol]'
-      'WALK',  'FAILED', '[healthy < 0.5]'};
+      'WALK',  'FAILED', '[healthy < 0.5]'
+      'APPROACH_PEDESTAL', 'PICK_CUP', '[dApp < P.approach_tol && after(P.t_settle, sec)]'
+      'APPROACH_PEDESTAL', 'FAILED', '[healthy < 0.5]'
+      'PICK_CUP', 'CLIMB', '[grip < P.grip_closed && lift > P.lift_ok && after(P.t_pick_min, sec)]'
+      'PICK_CUP', 'FAILED', '[healthy < 0.5 || after(P.t_pick_max, sec)]'
+      'CLIMB', 'DONE', '[distTop < P.goal_tol]'
+      'CLIMB', 'FAILED', '[healthy < 0.5]'};
 for k = 1:size(tr, 1)
     t = Stateflow.Transition(ch);
     t.Source = st.(tr{k, 1});
     t.Destination = st.(tr{k, 2});
     t.LabelString = tr{k, 3};
 end
-add_line(mdl, 'Inputs/1', 'MissionChart/1');
-add_line(mdl, 'Inputs/2', 'MissionChart/2');
-add_line(mdl, 'Inputs/3', 'MissionChart/3');
-add_line(mdl, 'Inputs/4', 'MissionChart/4');
+for i = 1:numel(names)
+    add_line(mdl, sprintf('Inputs/%d', i), sprintf('MissionChart/%d', i));
+end
 % --- mode -> MissionCmdBus -----------------------------------------------------
 addMatlabFunction(mdl, 'Command', [720 40 840 120], ...
-    {'function m = fcn(mode, nSwitch)', 'm = missionCmd(mode, nSwitch, P);'}, ...
+    {'function m = fcn(mode, nSwitch, carry)', 'm = missionCmd(mode, nSwitch, P, carry);'}, ...
     {'mode', 'Enum: MissionMode'; 'm', 'Bus: MissionCmdBus'}, 'TS_PLAN', {'P'});
 add_line(mdl, 'MissionChart/1', 'Command/1');
 add_line(mdl, 'MissionChart/2', 'Command/2');
+add_line(mdl, 'MissionChart/3', 'Command/3');
 add_line(mdl, 'Command/1', 'mission/1');
 delete_block([mdl '/clock']);
 names = fieldnames(ports.in);
@@ -90,7 +111,7 @@ hws = get_param(mdl, 'ModelWorkspace');
 hws.DataSource = 'MATLAB Code';
 hws.MATLABCode = 'P = missionParams();';
 reload(hws);
-set_param(mdl, 'Description', 'Mission chart (G2). Generated by tools/mission/buildMission.m.');
+set_param(mdl, 'Description', 'Mission chart (scan, pick-up, climb with the cup). Generated by tools/mission/buildMission.m.');
 save_system(mdl, file);
 close_system(mdl, 0);
 fprintf('buildMission: wrote %s\n', file);

@@ -96,7 +96,20 @@ P.noise_on = false;
 P.noise_seed = 0;
 P.dt_ball = 0.01;                                  % TS_BALL
 P.paddle_held = false;                             % per run (plantRun fun.paddle)
-
+% Pick-up (CUP-08, plantCupObject.m): per run (plantRun pick, pedestal pose)
+P.pick = false;
+P.ped = p.pedestal.pose;
+P.pick_mass = P.cup.mass;
+P.pedestal = p.pedestal;
+P.cup.outer_radius = p.cup.outer_radius;
+P.cup.height = p.cup.height;
+P.cup.grip_height = p.cup.grip_height;
+P.cup.grip_tol = p.cup.grip_tol;
+P.cup.grip_ang = p.cup.grip_ang;
+P.cup.grip_closed = p.cup.grip_closed;
+P.cup.w_acc = 2 * pi * 30;                         % rad/s, low-pass on the hand acceleration in the cup's inertial force
+P.wrist = p.sensors.wrist;
+P.dt_cam = 0.03;                                   % TS_CAM
 P.trunk_box = [0.5 0.28 0.15];                     % m, URDF base_link collision box
 
 % Bus templates used by the sensor and ground-truth blocks
@@ -104,4 +117,5 @@ dd = Simulink.data.dictionary.open('interfaces.sldd');
 P.sensor0 = Simulink.Bus.createMATLABStruct('SensorBus', [], [1 1], dd);
 P.gt0 = Simulink.Bus.createMATLABStruct('GroundTruthBus', [], [1 1], dd);
 P.det0 = Simulink.Bus.createMATLABStruct('BallDetectionBus', [], [1 1], dd);
+P.wd0 = Simulink.Bus.createMATLABStruct('WristDepthBus', [], [1 1], dd);
 end

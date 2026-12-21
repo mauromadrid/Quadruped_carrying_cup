@@ -6,7 +6,10 @@ function [cmd, sa, info] = armTask(sa, t, cmd, est, ee, P, fh)
 %   warm-started from the last targets (armIkStep, joints kept inside their
 %   limits), joint speed feedforward J^-1 v, stiff joint PD and inverse-
 %   dynamics feedforward (armGravity, armMass, rotor inertia, joint friction).
-%   CARRY_CUP: cup held on its world-frame path (armCarry). Other tasks: the
+%   CARRY_CUP: cup held on its world-frame path (armCarry). GRASP (pick-up,
+%   graspPlan): TCP pose reference by the same inverse kinematics, gripper open
+%   until the plan's close phase (ee.t_hit = phase >= 3), payload in the
+%   feedforward once the gripper is closed. Other tasks: the
 %   command is left as it is (posture hold) and the task state resets.
 %   fh: FootholdPlanBus (step times, for armCarry).
 %   sa: armTaskInit(); P.arm: controller arm-task parameters.
@@ -22,6 +25,51 @@ if ee.task == EeTask.CARRY_CUP
     return
 end
 sa.carry.active = false;
+if ee.task == EeTask.GRASP && any(ee.p(:) ~= 0)   % a zero pose: the plan has no reference yet
+    if ~sa.active
+        sa.q = qa;
+        sa.qik = A.grasp_seed;               % IK starts in the elbow-up branch that reaches the pedestal
+        sa.qd = zeros(6, 1);
+        sa.active = true;
+    end
+    sa.ref.init = false;
+    pD = RB' * (ee.p(:) - est.p_WB(:));
+    RD = RB' * quatToR(ee.q);
+    vD = RB' * ee.twist(1:3);
+    [qi, qd, err] = armIkStep(sa.qik, pD, RD, vD, zeros(3, 1), A.tcp, A.ik_iter);
+    if any(~isfinite(qi))
+        qi = sa.qik; qd = zeros(6, 1);
+    end
+    sa.qik = min(max(qi, A.grasp_q_min), A.grasp_q_max);   % joint 1 kept on the pedestal's side: one posture branch
+    dq = sa.qik - sa.q;                      % the command follows the IK solution at most dq_max a step
+    if max(abs(dq)) > A.dq_max
+        dq = dq * (A.dq_max / max(abs(dq)));
+        qd = zeros(6, 1);
+    end
+    q = sa.q + dq;
+    sa.q = q;
+    cmd.q_des(13:18) = q;
+    cmd.qd_des(13:18) = qd;
+    cmd.kp(13:18) = A.kp;
+    cmd.kd(13:18) = A.kd;
+    if ee.t_hit >= 5                         % moving to the carry position: the carry task's gains, no step at the hand-over
+        cmd.kp(13:18) = A.carry.kp;
+        cmd.kd(13:18) = A.carry.kd;
+    end
+    qdd = (qd - sa.qd) / P.dt;
+    sa.qd = qd;
+    m = 0;
+    if ee.t_hit >= 3 && est.gripper_q < A.grip_closed
+        m = A.carry.pay_mass;                 % the cup is in the hand
+    end
+    cmd.tau_ff(13:18) = armGravity(qa, RB' * [0; 0; -9.81], m, A.carry.pay_com) ...
+        + (armMass(qa, m, A.carry.pay_com) + diag(A.rotor)) * qdd ...
+        + A.b_visc .* qd + A.tau_coul .* tanh(qd / 0.05);
+    cmd.gripper_cmd = A.grip_open * double(ee.t_hit < 3);
+    info.err = err;
+    info.c = ee.p(:);
+    return
+end
 if ee.task ~= EeTask.STRIKE
     sa.active = false;
     sa.ref.init = false;

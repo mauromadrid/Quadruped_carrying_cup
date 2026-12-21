@@ -23,6 +23,7 @@ cfg.controller  = 'STUB';
 cfg.noise    = false;      % sensor noise (set R)
 cfg.env      = 'FLAT';     % FLAT | S17 | S20 | MISSION
 cfg.cupHeld  = false;      % cup with water in the gripper (plant SIM)
+cfg.cupPick  = false;      % cup on the pedestal, picked up during the run (CUP-08; plant SIM, not with cupHeld)
 cfg.paddleHeld = false;    % fun task: paddle in the gripper (plant SIM, not with the cup)
 cfg.ballDrop = Inf;        % s, fun task: time the ball is dropped over the paddle (Inf: no ball)
 cfg.plantMode = 'Accelerator';   % compiled plant, about 4x faster (first build 5 min); 'Normal' to debug inside the plant (no 3-D animation either way: Multibody Explorer does not support referenced models)

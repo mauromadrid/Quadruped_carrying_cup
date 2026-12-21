@@ -5,7 +5,10 @@ P.res = 0.05;                 % MAP_RES
 P.n = 200;                    % MAP_N
 P.lid_f = p.sensors.lid_f;
 P.lid_r = p.sensors.lid_r;
-P.self_box = [-0.50 0.52; -0.30 0.30; -0.65 0.35];   % base frame: points on the robot itself
+% cup on the pedestal from the wrist depth camera (cupFind.m, CUP-08)
+P.cup = struct('wrist', p.sensors.wrist, 'z_floor', 0.15, 'cup_band', 0.085, 'top_band', 0.008, ...
+    'cup_span', 0.12, 'n_top', 15, 'ring_in', 0.02, 'ring_out', 0.06, 'ring_tol', 0.03, 'n_ring', 5, 'cup_height', p.cup.height, 'cup_r', p.cup.outer_radius, 'grip_height', p.cup.grip_height, ...
+    'jump', 0.05, 'n_avg', 10, 'n_min', 3);P.self_box = [-0.50 0.52; -0.30 0.30; -0.65 0.35];   % base frame: points on the robot itself
 P.z_min = -1.0; P.z_max = 2.5;                       % m above/below the base: keep
 P.ring = [0.5 4.0];           % confidence ring around the robot (SCN-01, 0.5-4 m, decision log 2026-12-12)
 P.down = sin(deg2rad(3));     % rays must point at least 3 deg down to count as top-surface points

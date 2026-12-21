@@ -21,7 +21,7 @@ if strcmp(cfg.plant, 'SIM')
     blk = [model '/Plant/SIM'];
     in = in.setBlockParameter(blk, 'SimulationMode', cfg.plantMode);
     in = in.setBlockParameter(blk, 'ParameterArgumentValues', struct('RT', 'PLANT_RT'));
-    in = in.setVariable('PLANT_RT', plantRun(scn, cfg.cupHeld, cfg.stopOnFall, struct('paddle', cfg.paddleHeld, 'ball_t0', cfg.ballDrop), struct('on', cfg.noise, 'seed', cfg.seed)), 'Workspace', model);
+    in = in.setVariable('PLANT_RT', plantRun(scn, cfg.cupHeld, cfg.stopOnFall, struct('paddle', cfg.paddleHeld, 'ball_t0', cfg.ballDrop), struct('on', cfg.noise, 'seed', cfg.seed), isfield(cfg, 'cupPick') && cfg.cupPick), 'Workspace', model);
 end
 if strcmp(cfg.stateSource, 'EKF')
     % the estimator's world frame is the start pose, as on the robot

@@ -21,6 +21,7 @@ arguments
     opts.NoiseSeed (1,1) double = -1      % >= 0: sensor noise on with this seed
     opts.Seed (1,1) double = 0             % 1..20: randomised scenario (set R, makeScenario) with sensor noise
     opts.CupHeld (1,1) logical = false     % cup with water in the gripper
+    opts.CupPick (1,1) logical = false     % cup on the pedestal, picked up by the mission (CUP-08)
     opts.Carry (1,1) logical = true        % with the cup: arm task CARRY_CUP (false: fixed posture)
     opts.Save (1,1) logical = true         % store the run in results/runs (saveRun)
     opts.Name (1,:) char = ''              % its name, default from the settings
@@ -32,6 +33,7 @@ cfg.stopTime = stopTime;
 cfg.perception = opts.Perception; cfg.env = opts.Env;
 cfg.stateSource = opts.StateSource;
 cfg.cupHeld = opts.CupHeld;
+cfg.cupPick = opts.CupPick;
 if opts.NoiseSeed >= 0, cfg.noise = true; cfg.seed = opts.NoiseSeed; end
 if opts.Seed > 0, cfg.noise = true; cfg.seed = opts.Seed; end
 if ~isempty(opts.Start)
@@ -102,6 +104,7 @@ if opts.Save
         parts = {lower(gait), opts.Controller, opts.Env, opts.StateSource};
         if strcmp(opts.Mission, 'REAL'), parts{1} = 'mission'; end
         if opts.CupHeld, parts{end + 1} = 'cup'; end
+        if opts.CupPick, parts{end + 1} = 'pick'; end
         if opts.NoiseSeed >= 0, parts{end + 1} = sprintf('noise%d', opts.NoiseSeed); end
         if opts.Seed > 0, parts{end + 1} = sprintf('seed%d', opts.Seed); end
         name = strjoin(parts, '_');

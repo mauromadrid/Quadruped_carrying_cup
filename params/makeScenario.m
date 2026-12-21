@@ -26,6 +26,11 @@ if cfg.seed > 0
     scn.tread_dd = u(numel(scn.tread_dd), 0.02);
     scn.payload_scale = 1 + u(1, 0.2);
     scn.start_pose([1 2 4]) = [u(2, 0.05); u(1, deg2rad(5))];
+    pedXy = u(2, p.pedestal.rand_xy); pedYaw = u(1, p.pedestal.rand_yaw);   % drawn last: the earlier draws stay as they were
+end
+scn.pedestal_pose(:) = p.pedestal.pose;
+if cfg.seed > 0
+    scn.pedestal_pose([1 2 4]) = scn.pedestal_pose([1 2 4]) + [pedXy; pedYaw];
 end
 if isfield(cfg, 'scenario')
     f = fieldnames(cfg.scenario);

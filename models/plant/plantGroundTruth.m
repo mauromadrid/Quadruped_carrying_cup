@@ -1,4 +1,4 @@
-function g = plantGroundTruth(t, q, qd, tau_motor, base, feet, fc, tcp, trunk_contact, com, cup, xs, so, xb, P)
+function g = plantGroundTruth(t, q, qd, tau_motor, base, feet, fc, tcp, trunk_contact, com, cup, xs, so, xb, co, P)
 %PLANTGROUNDTRUTH Build GroundTruthBus from the Simscape measurements.
 %   base = [Q_WB(4); p(3); v_W(3); w_W(3); a_W(3)] of base_link
 %   feet = [p_feet(12); v_feet(12)] (sphere centres, W, FR FL RR RL)
@@ -8,6 +8,7 @@ function g = plantGroundTruth(t, q, qd, tau_motor, base, feet, fc, tcp, trunk_co
 %   cup  = [Q_WC(4); p(3); v_W(3); w_W(3); a_W(3)] of the cup frame
 %   xs   = slosh state [psi(2); s(2)], so = plantSlosh output [f_C; psi_eq; rise]
 %   xb   = ball [p(3); v(3); live; last event code] (Ball block, one step old)
+%   co   = pick-up cup [latched; p(3); q(4)] (CupObject block, one step old)
 %#codegen
 g = P.gt0;
 g.t = t;
@@ -75,6 +76,29 @@ if P.paddle_held
     g.p_obj(:, 2) = s.p_tcp + Rg * P.paddle.offset(:);
     g.q_obj(:, 2) = s.q_tcp;
 end
+if P.cup.held
+    g.p_obj(:, 1) = cup(5:7);
+    g.q_obj(:, 1) = cup(1:4);
+    s.held_object = ObjectId.CUP;
+end
+% pick-up (CUP-08): the cup on the pedestal until the grasp latches
+if P.pick
+    lat = co(1) > 0.5;
+    g.p_obj(:, 1) = co(2:4);
+    g.q_obj(:, 1) = co(5:8);
+    g.p_obj(:, 3) = [P.ped(1); P.ped(2); P.ped(3)];
+    g.q_obj(:, 3) = [cos(P.ped(4) / 2); 0; 0; sin(P.ped(4) / 2)];
+    g.cup.active = lat;
+    if lat
+        s.held_object = ObjectId.CUP;
+    else
+        g.cup.p_cup = co(2:4);
+        g.cup.q_cup = co(5:8);
+        g.cup.f_spec_cup = [0; 0; P.g];
+        g.cup.waiter_err = 0;
+    end
+end
+g.state = s;
 end
 
 function h = terrainHeight(pf, E)

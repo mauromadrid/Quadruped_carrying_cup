@@ -34,6 +34,14 @@ params.sensors.stereo = struct('xyz', [0.40 0 0.24], 'pitch_up', deg2rad(40), ..
     'hfov', deg2rad(110), 'vfov', deg2rad(70), 'r_max', 6, ...
     'ball_sigma0', 0.002, 'ball_sigma_r', 0.003, 'ball_dropout', 0.05, 'ball_latency', 0.045);
 
+% Wrist depth camera (CUP-08 pick-up): on the gripper, looking along the
+% hand (TCP x). Pose in the TCP frame; optical frame z along TCP x, x = -TCP y,
+% y = -TCP z. Depth noise sigma0 + sigma_r * depth (per pixel), no latency
+% modelled beyond the frame period TS_CAM. Values ASSUMED (a small RGB-D
+% module such as the Z1's optional wrist camera).
+params.sensors.wrist = struct('xyz', [-0.06 0 0.06], 'hfov', deg2rad(70), 'vfov', deg2rad(55), ...
+    'r_min', 0.07, 'r_max', 2.0, 'sigma0', 0.002, 'sigma_r', 0.005);
+
 % Proprioceptive sensor noise (set R, cfg.noise; estimator design doc,
 % Noise model). Body and cup IMU: Bosch BMI088 as a stand-in for the B2's
 % unpublished IMU (flyer: accel 230 ug/sqrt(Hz), gyro 0.014 deg/s/sqrt(Hz));
@@ -63,6 +71,16 @@ params.cup.inner_diameter = 0.08;              % m
 params.cup.height = 0.10;                      % m
 params.cup.water_height = 0.08;                % m
 params.cup.freeboard = 0.02;                   % m (spill when wall rise >= freeboard)
+params.cup.outer_radius = 0.045;               % m
+params.cup.grip_height = 0.03;                 % m, grip point (cup frame origin) above the cup bottom
+% Pick-up (CUP-08): the cup stands on a pedestal beside the stairs approach;
+% grasped, then welded (latch: TCP within grip_tol of the grip point, hand
+% upright within grip_ang, gripper closed below grip_closed).
+params.pedestal = struct('pose', [0.55 -0.50 0.69 0], 'size', [0.25 0.25], ...   % grip point 0.72 m high: the arm holds the cup upright there (reach map, joint limits)
+    'rand_xy', 0.05, 'rand_yaw', deg2rad(15));    % pose [x y top_z yaw] W (nominal), set R spread
+params.cup.grip_tol = 0.02;                    % m
+params.cup.grip_ang = deg2rad(15);             % rad
+params.cup.grip_closed = 0.15;                 % rad, gripper opening below which it holds the cup
 params.cup.mass_water = 0.40;                  % kg
 params.cup.mass_cup = 0.10;                    % kg
 
@@ -100,5 +118,5 @@ params.mission.env = 'FLAT';                   % set from cfg.env by makeSimInpu
 params.mission.start_pose = [0 0 0 0];         % [x y z yaw], W
 params.mission.stair_bottom_x = 1.0;           % m, first riser 1 m ahead (set N)
 params.mission.top_landing_goal = [3.2 0 1.02 0];   % [x y z yaw], S17 top landing (6 x 17 cm)
-params.mission.pedestal_area = [2 3 -1 1];     % [xmin xmax ymin ymax] search area, not the true pose
+params.mission.pedestal_area = [0.45 0.65 -0.60 -0.40];   % [xmin xmax ymin ymax] where the cup is looked for (prior), not the true pose
 end

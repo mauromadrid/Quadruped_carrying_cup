@@ -1,4 +1,4 @@
-function RT = plantRun(scn, held, stopOnFall, fun, noise)
+function RT = plantRun(scn, held, stopOnFall, fun, noise, pick)
 %PLANTRUN Per-run values of the plant, from the run's ScenarioBus values.
 %   RT = plantRun(scn, held) is passed to b2z1_plant as its model argument
 %   RT, so a run can change terrain, friction, payload, start pose or cup
@@ -13,6 +13,7 @@ arguments
     stopOnFall (1,1) logical = true   % end the run at the first fall (metrics.fallFlags)
     fun (1,1) struct = struct('paddle', false, 'ball_t0', Inf)   % fun task: paddle in the gripper, ball dropped at ball_t0 (s)
     noise (1,1) struct = struct('on', false, 'seed', 0)          % sensor noise (cfg.noise) and its seed (sensorNoise.m)
+    pick (1,1) logical = false        % cup on the pedestal, picked up during the run (CUP-08)
 end
 if ~isstruct(scn)
     cfg = defaultCfg();
@@ -36,7 +37,11 @@ RT.noise_seed = double(noise.seed);
 RT.cup_mass = P.cup.mass * scn.payload_scale * RT.held;
 RT.cup_com = P.cup.com' * RT.held;
 RT.cup_moi = P.cup.moi * scn.payload_scale * RT.held;
-% Fun task: the paddle is the TCP payload (instead of the cup); the ball is
+% Pick-up: no mass at the TCP; the cup stands on the pedestal until the grasp
+% latches, then its weight and inertia act on the hand (CupObject, cup_wrench).
+RT.pick = double(pick && ~held);
+RT.pick_mass = P.cup.mass * scn.payload_scale;
+RT.ped = scn.pedestal_pose(:)';                    % [x y top_z yaw] W% Fun task: the paddle is the TCP payload (instead of the cup); the ball is
 % dropped 0.45 m above the keep-up home blade centre (robot standing).
 RT.paddle = double(fun.paddle && ~held);
 if RT.paddle > 0.5
