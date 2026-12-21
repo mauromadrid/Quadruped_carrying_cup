@@ -95,13 +95,15 @@ classdef tPlanningStep < matlab.unittest.TestCase
         end
         function cupGoesDownStairsWithSlowerSwings(tc)
             % stands until the cup is in place, then 0.50 s swings with the
-            % goal down the stairs (seen from the start or mid-crawl), 0.32 s up
+            % goal down the stairs (seen from the start or mid-crawl), the
+            % climb-with-cup swings (P.crawl_cup_up, 0.30 s) up
             m = tc.mission;
             m.gait = GaitType.CRAWL;
             m.ee_task = EeTask.CARRY_CUP;
             m.goal_pose(1) = 20;
             st = tc.stairs; st.detected = true;
-            for c = [-1 1 -1; 0 0 8; 0.50 0.32 0.50]
+            up = (1 - tc.P.crawl_cup_up.duty) * tc.P.crawl_cup_up.period;
+            for c = [-1 1 -1; 0 0 8; 0.50 up 0.50]
                 st.direction = [c(1); 0];
                 log = tc.runFor(m, 16, st, c(2));
                 tc.verifyFalse(any(any(log.swing(log.t < tc.P.cup.t_deploy + tc.P.cup.t_settle, :))));
@@ -110,7 +112,7 @@ classdef tPlanningStep < matlab.unittest.TestCase
                 for i = 1:4
                     n = find(d(:, i) == -1) - find(d(:, i) == 1);
                     tc.verifyGreaterThan(numel(n), 2);
-                    tc.verifyGreaterThan(min(n(1:end-1)) * tc.P.dt, 0.29);     % no swing cut short or entered halfway
+                    tc.verifyGreaterThan(min(n(1:end-1)) * tc.P.dt, 0.9 * min(c(3), up));   % no swing cut short or entered halfway
                     tc.verifyEqual(n(end-1) * tc.P.dt, c(3), 'AbsTol', 0.021);
                 end
             end
@@ -153,6 +155,8 @@ classdef tPlanningStep < matlab.unittest.TestCase
 
         function swingKeepsItsTread(tc)
             P = tc.P;
+            tc.verifyEqual(treadFlips(tc, P), 0);
+            P.crawl_down.period = 3.2; P.crawl_down.duty = 0.9; P.crawl_down.shift_w = 7;   % the timing the case was built for
             tc.verifyEqual(treadFlips(tc, P), 0);
             P.fh_hold_tread = false;
             tc.verifyGreaterThan(treadFlips(tc, P), 0);     % the case does test the rule

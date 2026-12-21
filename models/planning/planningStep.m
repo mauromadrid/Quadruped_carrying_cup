@@ -44,16 +44,22 @@ if want ~= s.gait
         end
     end
 end
-% Cup going down stairs: slower swings. Only down: on the climb they moved the
-% steps so that a front knee straightened fully at the first riser.
-slow = mission.ee_task == EeTask.CARRY_CUP && stairs.detected && ...
+% Going down stairs: slower swings (P.crawl_down; with the cup P.crawl_cup).
+% Only down: the climb uses the faster P.crawl (a 1.8 s cycle fell going down),
+% with the cup P.crawl_cup_up (the 1.8 s cycle spilled in the mission).
+cup = mission.ee_task == EeTask.CARRY_CUP;
+Gu = P.crawl;
+if cup, Gu = P.crawl_cup_up; end
+slow = stairs.detected && ...
     (mission.goal_pose(1:2) - s.p_ref(1:2))' * stairs.direction(:) < -0.2;
+Gd = P.crawl_down;
+if cup, Gd = P.crawl_cup; end
 if slow && ~s.slow
     if s.gait == 2 && t >= s.t0             % already crawling: keep the gait phase
-        tau = (t - s.t0) / P.crawl.period;
-        ph = tau + P.crawl.off(:);
-        if all(ph - floor(ph) < P.crawl_cup.duty)   % no foot in the air or about to lift
-            s.t0 = t - tau * P.crawl_cup.period;
+        tau = (t - s.t0) / Gu.period;
+        ph = tau + Gu.off(:);
+        if all(ph - floor(ph) < Gd.duty)    % no foot in the air or about to lift
+            s.t0 = t - tau * Gd.period;
             s.slow = true;
         end
     else
@@ -65,9 +71,9 @@ end
 if s.gait == 1
     G = P.trot;
 elseif s.slow
-    G = P.crawl_cup;
+    G = Gd;
 else
-    G = P.crawl;
+    G = Gu;
 end
 walking = s.gait > 0;
 
@@ -237,7 +243,7 @@ if norm(dsh) > P.shift_rate * dt
     dsh = dsh * (P.shift_rate * dt / norm(dsh));
 end
 if P.shift_w > 0 && s.gait == 2
-    [s.shift, s.shift_v] = shiftMove(s.shift, s.shift_v, shiftGoal, P.shift_w, dt);
+    [s.shift, s.shift_v] = shiftMove(s.shift, s.shift_v, shiftGoal, G.shift_w, dt);
 else
     s.shift = s.shift + dsh;
     s.shift_v = zeros(2, 1);
@@ -447,7 +453,7 @@ for k = 1:P.n_mpc
             end
             gk = G.shift * (ck - s.p_ref(1:2) - comOff);
             if P.shift_w > 0
-                [sh, shv] = shiftMove(sh, shv, gk, P.shift_w, P.dt_mpc);
+                [sh, shv] = shiftMove(sh, shv, gk, G.shift_w, P.dt_mpc);
             else
                 dk = (gk - sh) * min(P.dt_mpc / G.tau_shift, 1);
                 if norm(dk) > P.shift_rate * P.dt_mpc

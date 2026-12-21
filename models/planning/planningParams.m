@@ -24,21 +24,28 @@ P.p_nom(1, :) = P.com_B(1) + halfX * [1 1 -1 -1];
 P.p_nom(2, :) = P.com_B(2) + halfY * [-1 1 -1 1];
 P.trot.period = 0.5;  P.trot.duty = 0.5;  P.trot.off = [0 0.5 0.5 0];
 P.trot.apex = 0.08;   P.trot.vmax = 0.5;
-P.trot.shift = 0;     P.trot.tau_shift = 0.12;  P.trot.t_start = 0.04;   % same fields as crawl (codegen)
-P.crawl.period = 3.2; P.crawl.duty = 0.9; P.crawl.off = [0 0.5 0.25 0.75];   % 0.32 s swings, 0.48 s on four feet between them to shift the body (longer swings fell on the stairs)
+P.trot.shift = 0;     P.trot.tau_shift = 0.12;  P.trot.t_start = 0.04;  P.trot.shift_w = 7;   % same fields as crawl (codegen)
+P.crawl.period = 1.8; P.crawl.duty = 1 - 0.28 / 1.8;   % 0.28 s swings, 0.17 s on four feet (was 3.2 s, 0.32 s swings: 0.09 m/s up S17, now 0.165;
+                                              % 0.20 s swings spun the knees past their 14 rad/s, 1.2 s cycles put a shin into a step)
+P.crawl.off = [0 0.5 0.25 0.75];             % RL -> FL -> RR -> FR
 P.crawl.apex = 0.10;  P.crawl.vmax = 0.06;
 P.crawl.shift = 0.8;                          % fraction of the way to the support-triangle centroid
 P.shift_horizon = true;                       % crawl: x_ref over the MPC horizon carries the coming body shifts
 P.shift_rate = 100;                           % m/s, max speed of the crawl body shift (0.2 tried with accurate swing feet: still fell on S17)
-P.shift_w = 7;                                % rad/s, crawl body shift as a critically damped second-order motion whose speed
+P.shift_w = 14;                               % rad/s (> 0: on; the rate is per gait, G.shift_w), crawl body shift as a critically damped second-order motion whose speed
                                               % goes into the body reference (0 = low-pass with tau_shift and no speed: the body was braked while shifting)
 P.crawl.tau_shift = 0.12;                     % s, low-pass of the body shift (world-frame offset from p_ref)
 P.crawl.t_start = 0.5;                        % s, body shift before the first liftoff
+P.crawl.shift_w = 14;                         % rad/s, the body shift fits in the 0.17 s on four feet (7 with the 3.2 s cycle)
 % Carrying the cup down stairs: 0.50 s swings, 0.40 s on four feet. With 0.32 s the
 % front feet dropped at 4.4 m/s going down the stairs, the reaction rolled the
 % body at 2 rad/s and the cup spilled (arm joint 1 at its speed limit).
+P.crawl_down = P.crawl;                      % going down stairs without the cup: the timing it was tuned with (2.6 s passed once,
+P.crawl_down.period = 3.2;  P.crawl_down.duty = 0.9;  P.crawl_down.shift_w = 7;   % then fell in tStairsW; 2.2 s and 1.8 s rolled over at a rear foot)
+P.crawl_cup_up = P.crawl;                    % climbing with the cup: between the old 3.2 s and the 1.8 s cycle (spilled, mission seed 0)
+P.crawl_cup_up.period = 2.4;  P.crawl_cup_up.duty = 1 - 0.30 / 2.4;  P.crawl_cup_up.shift_w = 10;
 P.crawl_cup = P.crawl;
-P.crawl_cup.period = 3.6;  P.crawl_cup.duty = 1 - 0.50 / 3.6;
+P.crawl_cup.period = 3.6;  P.crawl_cup.duty = 1 - 0.50 / 3.6;  P.crawl_cup.shift_w = 7;
 P.k_goal = 1.0;                               % 1/s, speed per metre to the goal
 P.a_max = 0.5;                                % m/s^2
 P.scan_yaw = deg2rad(20);                     % scan body-yaw sweep amplitude (coverage study)
@@ -104,8 +111,8 @@ P.tpl.ee = Simulink.Bus.createMATLABStruct('EeRefBus', [], [1 1], dd);
 P.tpl.post = Simulink.Bus.createMATLABStruct('PostureRefBus', [], [1 1], dd);
 P.q_stand = p.robot.q_stand(:);
 % arm held 3 deg off its joint2/joint3 stops (resting on them counted as limit hits, STR-07)
-P.q_stand(14) = max(P.q_stand(14), 0.05);
-P.q_stand(15) = min(P.q_stand(15), -0.05);
+P.q_stand(14) = max(P.q_stand(14), 0.10);   % rad, folded arm held 6 deg off its stops: with the faster crawl it
+P.q_stand(15) = min(P.q_stand(15), -0.10);  % shook into the 1 deg band of the limit at 0.05 (STR-07 limit hits)
 P.n_mpc = size(P.tpl.body.x_ref, 2);
 P.dt_mpc = 0.03;
 end
