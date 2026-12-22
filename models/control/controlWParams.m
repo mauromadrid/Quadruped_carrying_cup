@@ -15,6 +15,16 @@ P.keep_wrench = true;              % the standing feet take over the planned for
 P.load_rate = 5000;              % crawl: load in and out of a foot over about 40 ms; it jumped (calf 0 to 63 N m in one step)
 P.u_up = 0.60;                     % step up: lift over a longer part of the swing than D (0.45): the calf reached 101 % of its
                                    % speed limit (S17, seed 12); the foot still passes the edge 6 cm above it
+% Trot step-ups (0.25 s swings), from an offline search over 140 step-up swings of 6 saved S17 trot
+% runs replayed through the leg kinematics with their real body motion (tools/swingopt): planned knee peak
+% 15.4 -> 13.8 rad/s, swings planned above 75 % of a joint limit 53 -> 6, no swing closer to a stair edge,
+% and the foot stays above the tread until its forward move ends, as before. (Apex 6 cm and the move
+% ending at 88 % planned 12.6 rad/s but landed feet 0 to 1.6 cm from the nosing or against the riser.)
+P.fast_T = 0.27;                   % s, swings shorter than this use the fast shape: the trot's 0.25 s, not the crawl's 0.28 s
+                                   % (at 0.35 the crawl took it and a foot landed 0.7 cm from a riser, tStairsW)
+P.u_up_fast = 0.75;                % rise over 75 % of the swing (was 0.60)
+P.u_xy_up_fast = [0.35 0.85];      % move forward from 35 to 85 % (was 30 to 85)
+P.apex_up_fast = 0.08;             % m, bell height on top of the rise (the gait's)
 P.u_dn = 0.42;                     % step down: start lowering earlier than D (0.5), for a gentler drop; the foot
                                    % is still above the start tread when the horizontal motion ends (P.u_xy_dn)
 % Step down, gentler than D: with the forward move in half the swing the thigh

@@ -29,6 +29,8 @@ P.u_xy = [0.1 0.8];   % swing phase window of the horizontal motion
 P.step_dz = 0.04;     % m, touchdown this much above/below liftoff is a step (stairs)
 P.u_up = 0.45;        % step up: height reached by this swing phase
 P.u_xy_up = [0.3 0.85];  % step up: horizontal motion window
+P.fast_T = 0;             % s, swings shorter than this use the *_fast step-up shape (0: never)
+P.u_up_fast = P.u_up; P.u_xy_up_fast = P.u_xy_up; P.apex_up_fast = 0.08;
 P.u_dn = 0.5;         % step down: lowering starts at this swing phase
 P.u_xy_dn = [0.1 0.6];   % step down: horizontal motion window
 P.u_lift_dn = 0.15;      % step down: clearance reached by this swing phase

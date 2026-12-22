@@ -69,12 +69,20 @@ for i = 1:4
         if u < P.u_freeze && (~P.lock_level || abs(fh.p_touchdown(3, i) - s.p_tgt(3, i)) < P.step_dz)
             s.p_tgt(:, i) = fh.p_touchdown(:, i);
         end
-        pW = swingPoint(s.p_lo(:, i), s.p_tgt(:, i), u, fh.apex_h(i), P);
+        Ps = P; ap = fh.apex_h(i);
+        if T < P.fast_T
+            % fast swings (trot): step-up shape from the offline search (tools/swingopt)
+            Ps.u_up = P.u_up_fast; Ps.u_xy_up = P.u_xy_up_fast;
+            if s.p_tgt(3, i) - s.p_lo(3, i) > P.step_dz
+                ap = min(ap, P.apex_up_fast);
+            end
+        end
+        pW = swingPoint(s.p_lo(:, i), s.p_tgt(:, i), u, ap, Ps);
         % swing foot velocity feedforward (finite difference of the path), so
         % the PD does not lag the fast mid-swing motion and then overshoot
         du = min(0.01, 1 - u);
         if du > 1e-6
-            vW = (swingPoint(s.p_lo(:, i), s.p_tgt(:, i), u + du, fh.apex_h(i), P) - pW) / (du * T);
+            vW = (swingPoint(s.p_lo(:, i), s.p_tgt(:, i), u + du, ap, Ps) - pW) / (du * T);
         else
             vW = zeros(3, 1);
         end

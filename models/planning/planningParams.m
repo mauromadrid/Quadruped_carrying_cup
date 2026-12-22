@@ -42,6 +42,18 @@ P.crawl.shift_w = 14;                         % rad/s, the body shift fits in th
 % body at 2 rad/s and the cup spilled (arm joint 1 at its speed limit).
 P.crawl_down = P.crawl;                      % going down stairs without the cup: the timing it was tuned with (2.6 s passed once,
 P.crawl_down.period = 3.2;  P.crawl_down.duty = 0.9;  P.crawl_down.shift_w = 7;   % then fell in tStairsW; 2.2 s and 1.8 s rolled over at a rear foot)
+P.trot_dn_hold = true;                       % trot down: standing feet hold their ground height in the body height goal
+P.trot_leave_d = 0.10;                       % m, trot down: a trailing foot leaves the top landing once its foothold is this close to the edge
+P.m_land = 0.20;                             % m, trot down: feet on the top landing aimed this far from its edge (they land 7 to 9 cm past the aim)
+P.ref_lead_dn = 0;                           % m, trot down: reference at most this far ahead of the body along the flight (0 = off; 0.06 did not help, seed 2 fell)
+P.dn_reach = 0;                              % m, trot down: a leading foot's next tread at most this far behind its hip, else it stays (0 = off: at 0.15 the body ran over the waiting feet and tipped, 61 deg)
+P.aim_dn_back = 0.04;                        % m, trot down: leading feet aimed this much up the tread
+P.trot_dn_spread = 99;                       % trot down: leading feet at most this many treads below the highest trailing foot
+P.trot_up_max = 0.36;                        % m, trot on stairs: longest swing that goes up a tread (stride 0.28)
+P.trot_st = P.trot;                          % trotting on stairs. 0.6 s cycles (0.30 s swings) rolled 30 deg about the
+P.trot_st.period = 0.6;                      % diagonal support line and fell (S17 up nominal, seed 3). Same 0.25 s swings with
+P.trot_st.duty = 1 - 0.25 / 0.6;             % 50 ms on four feet: a pair landing 30 ms late left none on the ground (seeds 6, 9);
+                                             % 25 ms (0.55 s) fixed those but the nominal run and seed 1 stalled at the friction limit
 P.crawl_cup_up = P.crawl;                    % climbing with the cup: between the old 3.2 s and the 1.8 s cycle (spilled, mission seed 0)
 P.crawl_cup_up.period = 2.4;  P.crawl_cup_up.duty = 1 - 0.30 / 2.4;  P.crawl_cup_up.shift_w = 10;
 P.crawl_cup = P.crawl;
@@ -53,6 +65,7 @@ P.scan_T = 5;                                 % s, its period
 P.scan_ramp = 0.5;                            % s, fade in/out
 P.yaw_rate_max = 0.4;                         % rad/s
 P.z_rate = 0.15;                              % m/s, stand-up / height change
+P.z_rate_trot = 0.45;                         % m/s, trotting on stairs (0.56 m/s on 31 deg stairs rises 0.34 m/s)
 P.pitch_rate = 0.5;                           % rad/s, body pitch reference rate on stairs
 P.pitch_gain = 1.0;                           % body pitch = this share of the stair slope (0.75 fell on the first step)
 P.pitch_over = deg2rad(3);                     % going down, the body tilts at most this much more than the stairs

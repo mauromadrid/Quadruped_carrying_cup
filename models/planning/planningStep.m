@@ -54,7 +54,20 @@ slow = stairs.detected && ...
     (mission.goal_pose(1:2) - s.p_ref(1:2))' * stairs.direction(:) < -0.2;
 Gd = P.crawl_down;
 if cup, Gd = P.crawl_cup; end
-if slow && ~s.slow
+if s.gait == 1
+    % trot on stairs: longer cycle (P.trot_st), the gait phase kept. At 0.5 s the
+    % knees reached 16 rad/s and the stance feet hit the friction limit while the
+    % body stalled and pitched back (S17 up, seed 4). s.slow: stairs timing on
+    st = stairs.detected;
+    if st ~= s.slow
+        if t >= s.t0
+            Go = P.trot; Gn = P.trot_st;
+            if s.slow, Go = P.trot_st; Gn = P.trot; end
+            s.t0 = t - (t - s.t0) / Go.period * Gn.period;
+        end
+        s.slow = st;
+    end
+elseif slow && ~s.slow
     if s.gait == 2 && t >= s.t0             % already crawling: keep the gait phase
         tau = (t - s.t0) / Gu.period;
         ph = tau + Gu.off(:);
@@ -70,6 +83,7 @@ elseif s.gait == 0
 end
 if s.gait == 1
     G = P.trot;
+    if s.slow, G = P.trot_st; end
 elseif s.slow
     G = Gd;
 else
@@ -133,6 +147,16 @@ end
 s.v_ref(1:2) = s.v_ref(1:2) + dv;
 s.p_ref(1:2) = s.p_ref(1:2) + s.v_ref(1:2) * dt;
 goingDown = stairs.detected && s.v_ref(1:2)' * stairs.direction(:) < 0;
+if goingDown && s.gait == 1 && P.ref_lead_dn > 0
+    % trot down: the reference waits for the body, at most P.ref_lead_dn ahead along
+    % the flight. It ran 10 cm ahead, the footholds (from it) went 10 cm further,
+    % and the leading calf hit its straight stop every step (S17 down, seed 2)
+    uS = stairs.direction(1:2); uS = uS(:) / max(norm(uS), 1e-6);
+    lead = -(s.p_ref(1:2) - est.p_WB(1:2))' * uS;
+    if lead > P.ref_lead_dn
+        s.p_ref(1:2) = s.p_ref(1:2) + (lead - P.ref_lead_dn) * uS;
+    end
+end
 % ground under the four nominal feet (stair model): body height above their
 % mean, pitch a share P.pitch_gain of the slope front to rear (positive =
 % nose up). Full slope pitch lifted the front hips out of the front legs' reach.
@@ -147,7 +171,19 @@ end
 % cannot reach the tread below (hip 0.68 m above it, legs 0.70 m long)
 if goingDown
     zf = min(zf, s.z_td(:));
-elseif stairs.detected && s.gait == 2 && P.rise_after_feet
+    if s.gait == 1 && P.trot_dn_hold
+        % trot down: a trailing (upper) foot holds its ground height until it
+        % lifts. The body sank at 0.45 m/s while a front foot still stood on the
+        % top landing; that leg folded to 0.25 m (S17 down, seeds 2, 3). Not the
+        % leading feet: holding those raised the body and the leading legs
+        % straightened to the calf stop reaching down (knees 16 to 20 rad/s)
+        for i = 1:4
+            if ~(t >= s.t_lo(i) && t < s.t_td(i)) && (Rz0 * P.p_nom(1:2, i))' * stairs.direction(:) > 0
+                zf(i) = max(zf(i), est.p_feet(3, i) - P.r_foot);
+            end
+        end
+    end
+elseif stairs.detected && s.gait >= 1 && P.rise_after_feet
     % going up, the body rises for a front leg only once that foot is on its
     % way up: rising while it still stood a step below straightened the knee
     % fully (joint stop), and the calf then lifted the foot at 117 % of its
@@ -162,7 +198,9 @@ elseif stairs.detected && s.gait == 2 && P.rise_after_feet
 end
 lx = mean(P.p_nom(1, 1:2)) - mean(P.p_nom(1, 3:4));
 pitchGoal = P.pitch_gain * atan2(mean(zf(1:2)) - mean(zf(3:4)), lx * cos(s.pitch));
-if goingDown && stairs.n_steps >= 2
+if (goingDown || s.gait == 1) && stairs.detected && stairs.n_steps >= 2
+    % trotting up too: from the hips' ground ahead the goal reached 45 deg on 31 deg
+    % stairs and the body tipped back (S17 up, trot at 0.5 m/s)
     % not steeper than the stairs: with the rear feet still on the landing and
     % the front feet three steps lower the goal was 52 deg nose down. A front
     % foot then swung near hip height, the hip command reached its limit and
@@ -179,12 +217,18 @@ if goingDown && [cos(s.yaw) sin(s.yaw)] * stairs.direction(:) > 0
     % while the last foot still waits a step higher, so that shin leans over the
     % step edge. A higher body keeps it clear (metrics.shinContact)
     zGoal = zGoal + P.h_back;
-elseif stairs.detected && s.gait == 2 && s.v_ref(1:2)' * stairs.direction(:) > 0
+elseif stairs.detected && s.gait >= 1 && s.v_ref(1:2)' * stairs.direction(:) > 0
     % going up: a little lower, so the knees keep their bend with the feet
     % aimed P.aim_short further back
     zGoal = zGoal - P.h_climb;
 end
-dz = min(max(zGoal - s.p_ref(3), -P.z_rate * dt), P.z_rate * dt);
+zr = P.z_rate;
+if stairs.detected && s.gait == 1
+    % trotting up at 0.56 m/s the ground rises 0.34 m/s: at 0.15 m/s the body
+    % fell 15 cm below its height by step 4 and tipped back (S17 up, trot)
+    zr = P.z_rate_trot;
+end
+dz = min(max(zGoal - s.p_ref(3), -zr * dt), zr * dt);
 s.p_ref(3) = s.p_ref(3) + dz;
 s.v_ref(3) = dz / dt;
 yawGoal = s.yaw;
@@ -300,7 +344,7 @@ for i = 1:4
         s.lo_xy(:, i) = est.p_feet(1:2, i);   % where the foot stands before its swing
         s.lo_z(i) = est.p_feet(3, i);
     end
-    if stairs.detected && s.gait == 2 && fwdBias ~= 0 && P.fh_one_tread
+    if stairs.detected && s.gait >= 1 && fwdBias ~= 0 && P.fh_one_tread
         % crawl on the flight: every swing from a tread goes exactly one tread
         % up (down), to its middle. A front foot that fell just short of a
         % riser stayed on its tread and then had to jump two (15 rad/s calf);
@@ -311,7 +355,20 @@ for i = 1:4
         jc = stairZone(s.lo_xy(:, i), stairs); jr = stairZone(pxy, stairs);
         nS = double(stairs.n_steps);
         jt = jr;
-        if fwdBias > 0
+        if fwdBias > 0 && s.gait == 1 && jc == 0 && nS >= 1
+            % trot onto the stairs: the first tread only if that swing is at most
+            % P.trot_up_max long, else one more step on the floor (P.first_min
+            % from the riser). A foot 0.30 m before the first riser went to tread 1
+            % in one 0.42 m swing: it flew at 6 m/s, landed 13 cm past its target,
+            % stayed a tread ahead of its hip and the robot pitched back
+            % (S17 up, seeds 4, 6, 9). On the flight the trot keeps the crawl rule
+            % (one tread up each swing): the nearest tread made it stall.
+            a1 = zoneMid(pxy, 1, stairs, mNos, P.m_riser);
+            jt = min(jr, 1);
+            if (a1 - s.lo_xy(:, i))' * stairs.direction(:) > P.trot_up_max
+                jt = 0;
+            end
+        elseif fwdBias > 0
             if jr > jc + 1 || (jr <= jc && jc >= 1 && jc < nS)
                 jt = jc + 1;
             end
@@ -332,6 +389,17 @@ for i = 1:4
                 jt = jc;
                 if jc - jLead >= min(P.leave_gap, nS)
                     jt = jc - 1;
+                    if s.gait == 1
+                        % trot: only once its own next foothold comes within
+                        % P.trot_leave_d of the edge. Stepping down with the hip still
+                        % 0.3 m back on the landing put both stance feet below the body:
+                        % it tipped back uphill and stalled (S17 down, seeds 2, 3)
+                        uS = stairs.direction(:);
+                        dE = pxy' * uS - 0.5 * (stairs.nosing(1:2, 1, nS) + stairs.nosing(1:2, 2, nS))' * uS;
+                        if dE > P.trot_leave_d
+                            jt = jc;
+                        end
+                    end
                 end
             elseif jr < jc - 1 || (jr >= jc && jc >= 1 && jc < nS)
                 jt = jc - 1;
@@ -341,6 +409,36 @@ for i = 1:4
                 % and stretched the leg to its stop (S17 down, seeds 16, 18, 19)
                 jt = 0;
             end
+            if s.gait == 1 && (Rtd * pn)' * stairs.direction(:) < 0
+                % trot down: a leading foot goes at most P.trot_dn_spread treads below
+                % the highest trailing foot (its target while it swings). The rear feet
+                % ran two treads ahead of the front feet still on the top landing; the
+                % legs reached their stops, the body stalled, pitched up 28 deg and a
+                % rear foot came down on a riser face (S17 down, seeds 2, 3)
+                jTr = 0;
+                for j = 1:4
+                    if (Rtd * P.p_nom(1:2, j))' * stairs.direction(:) > 0
+                        jj = stairZone(s.lo_xy(:, j), stairs);
+                        if s.td_held(j)
+                            jj = stairZone(s.p_td(1:2, j), stairs);
+                        end
+                        jTr = max(jTr, jj);
+                    end
+                end
+                jt = max(jt, min(jc, jTr - P.trot_dn_spread));
+                if jt < jc && P.dn_reach > 0
+                    % a leading foot stays on its tread while the next one lies more than
+                    % P.dn_reach behind its hip at touchdown. One rear foot ran a whole tread
+                    % ahead (target 0.35 m behind its hip), the one-tread-per-step rule kept
+                    % it there and its calf hit the straight stop at every touchdown
+                    % (S17 down, seeds 2, 3, 7)
+                    aT = zoneMid(pxy, jt, stairs, mNos, P.m_riser) + P.aim_dn_back * stairs.direction(:);
+                    pHip = pb + Rtd * pn;
+                    if -(aT - pHip)' * stairs.direction(:) > P.dn_reach
+                        jt = jc;
+                    end
+                end
+            end
         end
         if jt ~= jr || (jt >= 1 && jt < nS)
             aim = zoneMid(pxy, jt, stairs, mNos, P.m_riser);
@@ -349,11 +447,26 @@ for i = 1:4
                 % from the next riser the shin, bowed forward, touched it while
                 % the leg straightened (metrics.shinContact, S17 up, seed 7)
                 aim = aim - P.aim_short * stairs.direction(:);
+            elseif s.gait == 1 && (Rtd * pn)' * stairs.direction(:) < 0
+                % trot down, leading feet: aimed P.aim_dn_back up the tread, closer to
+                % the body. They land past the aim and the rear calf reached its
+                % straight stop at every touchdown (S17 down, seeds 2, 3, 7)
+                aim = aim + P.aim_dn_back * stairs.direction(:);
             end
             [zg, pxy] = stairTerrain(aim, stairs, mNos, P.m_riser, 0, s.z0);
         end
+        if fwdBias < 0 && s.gait == 1 && nS >= 1 && jt == nS
+            % trot down: a foot that stays on the top landing keeps P.m_land from its
+            % edge. The leading foot's last step up there landed 1 to 2 cm from it
+            % (S17 down, nominal and seeds 1, 5)
+            uS = stairs.direction(:);
+            dE = pxy' * uS - 0.5 * (stairs.nosing(1:2, 1, nS) + stairs.nosing(1:2, 2, nS))' * uS;
+            if dE < P.m_land
+                [zg, pxy] = stairTerrain(pxy + (P.m_land - dE) * uS, stairs, mNos, P.m_riser, 0, s.z0);
+            end
+        end
     end
-    if stairs.detected && s.gait == 2 && fwdBias > 0 && P.first_gap > 0 && stairZone(pxy, stairs) == 0
+    if stairs.detected && s.gait >= 1 && fwdBias > 0 && P.first_gap > 0 && stairZone(pxy, stairs) == 0
         % last step on the bottom landing: close to the first riser, so the
         % step onto the stairs is not twice as long as the others (0.51 m in
         % 0.32 s took the thigh to 88 % of its speed limit)
@@ -373,7 +486,7 @@ for i = 1:4
         end
     end
     if stairs.detected && inSwing && s.td_held(i) && (P.fh_hold_swing || ...
-            (s.gait == 2 && P.fh_hold_tread && abs(zg + P.r_foot - s.p_td(3, i)) > P.step_dz))
+            (s.gait >= 1 && P.fh_hold_tread && abs(zg + P.r_foot - s.p_td(3, i)) > P.step_dz))
         % the tread chosen at liftoff stays: near a nosing the choice flipped
         % in mid-swing, the leg reversed at 97 % of its torque limit and the
         % foot landed one tread behind (S17 down, seed 9)
