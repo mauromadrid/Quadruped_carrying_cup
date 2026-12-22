@@ -34,6 +34,7 @@ swing = false(4, 1);
 air = false(4, 1);          % swinging, or still above the ground after the planned touchdown
 pB = zeros(3, 4);
 vSw = zeros(3, 4);
+fastDn = false(4, 1);       % short (trot) swing onto a lower tread
 for i = 1:4
     swing(i) = brefOk && t >= fh.t_liftoff(i) && t < fh.t_touchdown(i);
     if swing(i) && ~s.swing(i)
@@ -71,8 +72,10 @@ for i = 1:4
         end
         Ps = P; ap = fh.apex_h(i);
         if T < P.fast_T
-            % fast swings (trot): step-up shape from the offline search (tools/swingopt)
+            fastDn(i) = s.p_tgt(3, i) - s.p_lo(3, i) < -P.step_dz;
+            % fast swings (trot): step-up and step-down shapes from offline searches
             Ps.u_up = P.u_up_fast; Ps.u_xy_up = P.u_xy_up_fast;
+            Ps.u_dn = P.u_dn_fast; Ps.u_xy_dn = P.u_xy_dn_fast; Ps.clear_dn = P.clear_dn_fast;
             if s.p_tgt(3, i) - s.p_lo(3, i) > P.step_dz
                 ap = min(ap, P.apex_up_fast);
             end
@@ -198,6 +201,12 @@ for i = 1:4
         end
         Ji = legJac(qi, i);
         qd_des(jj) = P.k_vff_swing * ((Ji' * Ji + 1e-6 * eye(3)) \ (Ji' * vSw(:, i)));
+        if fastDn(i) && P.k_q3_dn > 0
+            % keep the calf off its straight stop: a shorter leg target, and no
+            % speed target into the stop (the foot path ignores the joint limit)
+            q_des(jj) = legIK(pB(:, i), i, P.q3_dn_fast);
+            qd_des(jj(3)) = min(qd_des(jj(3)), P.k_q3_dn * max(P.q3_dn_fast - qi(3), 0));
+        end
         % inertia feedforward (rotor armature + leg links, diagonal) and joint
         % damping: with PD alone the thigh lagged 0.2 rad mid-swing, then
         % overshot and the foot landed 5 to 8 cm past the foothold

@@ -426,6 +426,20 @@ for i = 1:4
                     end
                 end
                 jt = max(jt, min(jc, jTr - P.trot_dn_spread));
+                if jt < jc && jc == nS && P.dn_leave > 0
+                    % the leading feet leave the top landing in a fixed order: the right one
+                    % first, once the tread below lies at most P.dn_leave ahead of its hip, and
+                    % the left one half a cycle later. A few cm decided the order: with the left
+                    % one first (tread 16 to 25 cm ahead) it stayed a tread ahead of its hip
+                    % all the way down, the body trailed its plan by up to 11 cm and a calf hit
+                    % its straight stop (S17 down, seeds 2, 3, 7, 23). A distance limit alone also
+                    % held the right foot back at 21 cm, and the robot tipped over (seed 19)
+                    aT = zoneMid(pxy, jt, stairs, mNos, P.m_riser) + P.aim_dn_back * stairs.direction(:);
+                    mateUp = mod(i, 2) == 0 && stairZone(s.lo_xy(:, max(i - 1, 1)), stairs) == nS;
+                    if mateUp || -(aT - (pb + Rtd * pn))' * stairs.direction(:) > P.dn_leave
+                        jt = jc;
+                    end
+                end
                 if jt < jc && P.dn_reach > 0
                     % a leading foot stays on its tread while the next one lies more than
                     % P.dn_reach behind its hip at touchdown. One rear foot ran a whole tread
@@ -454,6 +468,17 @@ for i = 1:4
                 aim = aim + P.aim_dn_back * stairs.direction(:);
             end
             [zg, pxy] = stairTerrain(aim, stairs, mNos, P.m_riser, 0, s.z0);
+        end
+        if fwdBias < 0 && s.gait == 1 && jc >= 1 && jt == 0 && P.dn_floor > 0
+            % trot down: the step from the last tread onto the floor is at most P.dn_floor
+            % long. A foot that had waited on the top landing caught up here in one swing
+            % of up to 45 cm and its knee reached 17.6 rad/s (S17 down, seeds 8, 12);
+            % the steps on the floor after it make up the rest
+            uS = stairs.direction(:);
+            stride = (s.lo_xy(:, i) - pxy)' * uS;
+            if stride > P.dn_floor
+                [zg, pxy] = stairTerrain(pxy + (stride - P.dn_floor) * uS, stairs, mNos, P.m_riser, 0, s.z0);
+            end
         end
         if fwdBias < 0 && s.gait == 1 && nS >= 1 && jt == nS
             % trot down: a foot that stays on the top landing keeps P.m_land from its

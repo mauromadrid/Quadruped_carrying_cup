@@ -30,6 +30,16 @@ P.u_dn = 0.42;                     % step down: start lowering earlier than D (0
 % Step down, gentler than D: with the forward move in half the swing the thigh
 % overshot, the foot went 4 to 6 cm too far and the hip swung it down at 3 m/s,
 % which rolled the body and tilted the cup.
+% Trot step-downs, from an offline search over 720 shapes on the 384 step-down swings of 16 saved S17 trot
+% descents: planned knee peak 14.8 -> 11.5 rad/s, no swing closer to a stair edge (the knee peaked at 75 % of
+% the swing, dropping the foot in its last half; starting earlier spreads the drop)
+P.u_dn_fast = 0.30;                % start lowering at 30 % (the crawl's 42)
+P.u_xy_dn_fast = [0.05 0.70];      % forward move from 5 to 70 %
+P.clear_dn_fast = 0.045;           % m, clearance above the start tread (the crawl's 6 cm)
+% The foot is low while the body is still behind, so the calf target reached its limit and the speed
+% target kept pushing: calf stop hits just before landing (S17 trot down, seeds 18, 19, 22, 26)
+P.q3_dn_fast = -0.55;              % rad, 0.12 short of the limit (the leg is 1 cm shorter)
+P.k_q3_dn = 30;                    % 1/s, slow the calf down on the way there
 P.u_lift_dn = 0.3;                 % slower lift
 P.u_xy_dn = [0.1 0.7];             % longer forward move
 P.kd_swing_dn = [5; 10; 10];       % more damping at thigh and calf

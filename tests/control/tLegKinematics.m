@@ -30,6 +30,20 @@ classdef tLegKinematics < matlab.unittest.TestCase
             end
         end
 
+        function ikKeepsTheCalfOffItsStop(tc)
+            % a target out of reach: the calf stops at the given angle, the foot stays on the line to it
+            for i = 1:4
+                [hip, sy, l1] = legGeom(i);
+                p = hip + [-0.2; sy * l1; -0.75];
+                q = legIK(p, i, -0.55);
+                tc.verifyEqual(q(3), -0.55, 'AbsTol', 1e-9);
+                q0 = legIK(p, i);
+                tc.verifyEqual(q0(3), -0.43, 'AbsTol', 1e-9);
+                d = legFK(q, i) - hip - [0; sy * l1; 0];
+                tc.verifyEqual(d(1) / d(3), 0.2 / 0.75, 'AbsTol', 1e-6);
+            end
+        end
+
         function jacobianMatchesFiniteDifference(tc)
             q = [0.1; 0.9; -1.6];
             J = legJac(q, 2);

@@ -44,6 +44,8 @@ P.crawl_down = P.crawl;                      % going down stairs without the cup
 P.crawl_down.period = 3.2;  P.crawl_down.duty = 0.9;  P.crawl_down.shift_w = 7;   % then fell in tStairsW; 2.2 s and 1.8 s rolled over at a rear foot)
 P.trot_dn_hold = true;                       % trot down: standing feet hold their ground height in the body height goal
 P.trot_leave_d = 0.10;                       % m, trot down: a trailing foot leaves the top landing once its foothold is this close to the edge
+P.dn_leave = 0.24;                           % m, trot down: the leading feet leave the top landing right foot first, for a tread at most this far ahead of its hip (0 = off)
+P.dn_floor = 0.28;                           % m, trot down: longest step from the last tread onto the floor (0 = off; knee over its 14 rad/s limit above 0.32)
 P.m_land = 0.20;                             % m, trot down: feet on the top landing aimed this far from its edge (they land 7 to 9 cm past the aim)
 P.ref_lead_dn = 0;                           % m, trot down: reference at most this far ahead of the body along the flight (0 = off; 0.06 did not help, seed 2 fell)
 P.dn_reach = 0;                              % m, trot down: a leading foot's next tread at most this far behind its hip, else it stays (0 = off: at 0.15 the body ran over the waiting feet and tipped, 61 deg)

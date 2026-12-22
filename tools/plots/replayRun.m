@@ -66,7 +66,9 @@ S.rb = b2z1Tree('floating');
 S.rb.DataFormat = 'column';
 [S.jn, S.idx] = jointIndex(S.rb);
 S.col = [0.90 0.50 0.05; 0.10 0.45 0.85];          % front, rear lidar
-S.fig = figure('Position', [40 40 1600 900], 'Color', 'w', 'Visible', onOff(visible), 'Name', base, ...
+% 1280 x 720 points: at 125 % display scaling a 1600 x 900 figure did not fit
+% the screen and the right-hand panels were cut off in the video
+S.fig = figure('Position', [20 20 1280 720], 'Color', 'w', 'Visible', onOff(visible), 'Name', base, ...
     'MenuBar', 'none', 'ToolBar', 'none');
 theme(S.fig, 'light');
 enableLegacyExplorationModes(S.fig);          % else rigidBodyTree/show stops at the axes toolbar
@@ -75,7 +77,12 @@ S.main = axes(S.fig, 'Position', [0 0.06 0.645 0.88]);        % rigidBodyTree/sh
 S.cam = axes(pan([0.655 0.42 0.345 0.5]), 'Position', [0 0 1 1]);   % panels cover the chase view's overflow
 S.trace = axes(pan([0.655 0 0.345 0.41]), 'Position', [0.1 0.22 0.86 0.68]);
 S.title = annotation(S.fig, 'textbox', [0.01 0.94 0.63 0.05], 'String', '', 'EdgeColor', 'none', 'FontSize', 13, 'FontWeight', 'bold');
-annotation(S.fig, 'textbox', [0.655 0.925 0.345 0.05], 'String', 'Body camera (pitched 40 deg up, for the ball game)', 'EdgeColor', 'none', 'FontSize', 12, 'FontWeight', 'bold');
+% the body camera looks 40 deg up and sees only sky away from the ball game:
+% then the panel shows the robot from the side instead
+S.side = ~(isfield(info.cfg, 'ballDrop') && isfinite(info.cfg.ballDrop));
+camTitle = 'Body camera (pitched 40 deg up, for the ball game)';
+if S.side, camTitle = 'Side view'; end
+annotation(S.fig, 'textbox', [0.655 0.925 0.345 0.05], 'String', camTitle, 'EdgeColor', 'none', 'FontSize', 12, 'FontWeight', 'bold');
 annotation(S.fig, 'textbox', [0.01 0.005 0.63 0.05], 'EdgeColor', 'none', 'FontSize', 11, 'String', ...
     'Lidar points of the last second: front lidar orange, rear lidar blue. Stairs the robot detected: red lines. Stairs: ground truth.');
 for ax = [S.main S.cam]
@@ -104,10 +111,17 @@ for j = 1:2
 end
 S.trunk = trunk(S.main);
 material(S.main, 'dull');
+if S.side
+    S.pts(2).Visible = 'off';              % the side view shows the robot and the true stairs only
+    S.trunk2 = trunk(S.cam);
+    camproj(S.cam, 'orthographic');
+    material(S.cam, 'dull');
+end
 tg = double(run.gt.t(:));
 ok = tg > 0.5;
 m = double(run.gt.cup.spill_margin_est(:));
-if any(abs(m(ok)) > 0)
+S.hasCup = S.pick || (isfield(info.cfg, 'cupHeld') && info.cfg.cupHeld);   % the estimate reads 1 without a cup too
+if S.hasCup && any(abs(m(ok)) > 0)
     plot(S.trace, tg(ok), m(ok), 'Color', [0.1 0.45 0.85], 'LineWidth', 1.6);
     yline(S.trace, 0, 'Color', [0.8 0.1 0.1], 'Label', 'spills', 'LabelHorizontalAlignment', 'left');
     ylim(S.trace, [-0.1 1.05]); title(S.trace, 'Spill margin (1 calm, 0 spills)', 'FontWeight', 'normal');
@@ -130,6 +144,10 @@ q(S.idx) = st.q(1:numel(S.idx));
 show(S.rb, q, 'Parent', S.main, 'PreservePlot', false, 'FastUpdate', true, 'Frames', 'off', 'Visuals', 'on');
 R = quatToR(st.q_WB);
 H = eye(4); H(1:3, 1:3) = R; H(1:3, 4) = st.p_WB; S.trunk.Matrix = H;
+if S.side
+    show(S.rb, q, 'Parent', S.cam, 'PreservePlot', false, 'FastUpdate', true, 'Frames', 'off', 'Visuals', 'on');
+    S.trunk2.Matrix = H;
+end
 % lidar points of the last second, coloured per lidar
 W = []; id = [];
 for fr = max(1, round(t * 10) - 9):round(t * 10)
@@ -160,7 +178,7 @@ if ~isempty(i) && D.detected(i)
     end
 end
 % cup, while it is held
-held = isfield(g.cup, 'active') && g.cup.active(k) || any(abs(double(g.cup.spill_margin_est(k))) > 0);
+held = S.hasCup && (isfield(g.cup, 'active') && g.cup.active(k) || any(abs(double(g.cup.spill_margin_est(k))) > 0));
 c = st.p_tcp;
 if S.pick && ~g.cup.active(k)              % pick-up run: the cup stands on the pedestal until grasped
     held = true;
@@ -175,16 +193,25 @@ a = S.main;
 a.CameraTarget = st.p_WB' + [0 0 0.1];
 a.CameraPosition = st.p_WB' + [-3.6 * cos(yaw) + 3.0 * sin(yaw), -3.6 * sin(yaw) - 3.0 * cos(yaw), 1.9];
 a.CameraViewAngle = 30;
-% body camera: from its own pose, axis along optical z, image up = -optical y
-[pc, Rc] = stereoPose(S.p.sensors.stereo);
-pw = st.p_WB + R * pc; Rw = R * Rc;
 b = S.cam;
-b.CameraPosition = pw';
-b.CameraTarget = (pw + Rw(:, 3))';
-b.CameraUpVector = -Rw(:, 2)';
-b.CameraViewAngle = rad2deg(S.p.sensors.stereo.vfov);
+if S.side
+    % side view: from the robot's right, square to its heading, 2 m high
+    b.CameraTarget = st.p_WB' + [0 0 -0.15];
+    b.CameraPosition = st.p_WB' + [0 0 -0.15] + 6 * [sin(yaw), -cos(yaw), 0];
+    b.CameraUpVector = [0 0 1];
+    b.CameraViewAngle = 2 * atand(1.0 / 6);
+else
+    % body camera: from its own pose, axis along optical z, image up = -optical y
+    [pc, Rc] = stereoPose(S.p.sensors.stereo);
+    pw = st.p_WB + R * pc; Rw = R * Rc;
+    b.CameraPosition = pw';
+    b.CameraTarget = (pw + Rw(:, 3))';
+    b.CameraUpVector = -Rw(:, 2)';
+    b.CameraViewAngle = rad2deg(S.p.sensors.stereo.vfov);
+end
 delete(findobj([S.main S.cam], 'Type', 'light'));
 camlight(S.main, 'headlight'); camlight(S.main, 40, 60); camlight(S.cam, 'headlight');
+if S.side, camlight(S.cam, 40, 60); end
 S.cursor.Value = t;
 S.title.String = sprintf('%s,  t = %.1f s', S.name, t);
 drawnow;

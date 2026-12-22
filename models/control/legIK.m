@@ -1,8 +1,10 @@
-function q = legIK(p, leg)
+function q = legIK(p, leg, q3max)
 %LEGIK Joint angles [hip; thigh; calf] that put the foot centre of leg 1..4
 %   at p (base frame). Knee bent backwards (calf < 0), as on the B2.
 %   Targets out of reach are clamped to the nearest reachable point.
+%   q3max: straightest calf angle allowed (rad, default -0.43, its limit).
 %#codegen
+if nargin < 3, q3max = -0.43; end
 [hip, sy, l1, l2, l3] = legGeom(leg);
 r = p(:) - hip;
 L = max(r(2)^2 + r(3)^2 - l1^2, 1e-6);
@@ -15,7 +17,7 @@ q1 = atan2(sin(q1), cos(q1));
 q1 = min(max(q1, -0.6), 0.6);
 x = r(1);
 D = (x^2 + z^2 - l2^2 - l3^2) / (2 * l2 * l3);
-D = min(max(D, -1), cos(0.43));      % calf limit -0.43 rad keeps the knee bent
+D = min(max(D, -1), cos(q3max));      % the calf limit keeps the knee bent
 q3 = -acos(D);
 a = l2 + l3 * cos(q3);
 b = l3 * sin(q3);

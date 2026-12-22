@@ -36,6 +36,9 @@ P.u_xy_dn = [0.1 0.6];   % step down: horizontal motion window
 P.u_lift_dn = 0.15;      % step down: clearance reached by this swing phase
 P.kd_swing_dn = P.kd_swing * [1; 1; 1];   % step down: swing damping per joint (hip, thigh, calf)
 P.clear_dn = 0.06;       % m, step down: clearance above the start tread while moving
+P.q3_dn_fast = -0.43;    % rad, step down, swings shorter than P.fast_T: straightest calf target (-0.43 = the joint limit)
+P.k_q3_dn = 0;           % 1/s, same swings: calf speed target at most this times the angle left to P.q3_dn_fast (0 = off)
+P.u_dn_fast = P.u_dn; P.u_xy_dn_fast = P.u_xy_dn; P.clear_dn_fast = P.clear_dn;   % step down, swings shorter than P.fast_T
 P.kp_arm = 60;      P.kd_arm = 2;
 P.tau_arm = st.tau_ff(13:18);
 % Virtual model: body wrench from pose error (W), distributed on stance feet

@@ -196,6 +196,27 @@ classdef tPlanningStep < matlab.unittest.TestCase
             tc.verifyGreaterThan(gapOff, 2);             % the rule is needed
         end
 
+        function trotLeavesTheLandingRightFootFirst(tc)
+            % the rear left foot left the top landing first, stayed a tread ahead of its hip
+            % all the way down: the body trailed and a calf hit its stop (S17 down, trot,
+            % seeds 2, 3, 7, 23). A foot that waited there then reached the floor in one 45 cm
+            % step (knee 17.6 rad/s)
+            P = tc.P; Poff = P; Poff.dn_leave = 0; Plong = P; Plong.dn_floor = 0;
+            lead = 0; last = 0; first = []; firstOff = []; floorStep = 0; floorOff = 0;
+            for dx = 0:0.02:0.26                         % start at different distances from the edge
+                [l1, z1, f1, o1] = trotLeave(tc, P, dx);
+                lead = max(lead, l1); last = max(last, z1); floorStep = max(floorStep, f1); first(end + 1) = o1; %#ok<AGROW>
+                [~, ~, ~, o0] = trotLeave(tc, Poff, dx); firstOff(end + 1) = o0; %#ok<AGROW>
+                [~, ~, f0] = trotLeave(tc, Plong, dx); floorOff = max(floorOff, f0);
+            end
+            tc.verifyEqual(first, 3 * ones(size(first)));
+            tc.verifyTrue(any(firstOff == 4));                    % the rule is needed
+            tc.verifyLessThanOrEqual(lead, P.dn_leave + 0.03);    % the target still moves a little in the swing
+            tc.verifyLessThan(last, 0.05);                        % and nobody stays up there
+            tc.verifyLessThanOrEqual(floorStep, P.dn_floor + 0.02);
+            tc.verifyGreaterThan(floorOff, P.dn_floor + 0.02);    % the limit is needed
+        end
+
         function bodyHeightOnTheStairs(tc)
             % body height difference with and without P.h_back and P.h_climb, mid-flight:
             % down backward, down forward, up forward
@@ -290,6 +311,46 @@ for k = 1:round(26 / P.dt)
     end
     was = g.stance(:);
 end
+end
+
+function [lead, zEnd, stride, first] = trotLeave(tc, P, dx)
+% Trot backwards down six steps. lead: furthest a leading (rear) foot's first foothold below the
+% top landing lies ahead of its hip at touchdown (m). zEnd: highest foot at the end (m).
+% stride: longest step from the last tread onto the floor (m). first: the leg that leaves the landing first.
+st = tc.stairs; st.detected = true; st.n_steps = int32(6); st.direction = [1; 0]; st.landing_z = [0; 1.02];
+for k = 1:6
+    st.riser_h(k) = 0.17;
+    st.nosing(:, 1, k) = [1 + 0.28 * (k - 1); -0.6; 0.17 * k];
+    st.nosing(:, 2, k) = [1 + 0.28 * (k - 1); 0.6; 0.17 * k];
+end
+st.tread_d(1:5) = 0.28;
+m = tc.mission; m.gait = GaitType.TROT; m.goal_pose = [-1; 0; P.h_stand; 0];
+s = planningInit(); est = tc.est; lead = 0; stride = 0; first = 0; was = true(4, 1); left = false(1, 4);
+d = [3.2 + dx; 0; 1.02];
+est.p_WB = est.p_WB(:) + d; est.com_W = est.com_W(:) + d; est.p_feet = est.p_feet + d; pTd = est.p_feet;
+for k = 1:round(12 / P.dt)
+    t = (k - 1) * P.dt;
+    if s.init, est.p_WB = s.p_ref; est.com_W = s.p_ref; end
+    est.v_WB = s.v_ref;
+    [g, fh, ~, ~, ~, s] = planningStep(s, t, est, m, st, P);
+    for i = 1:4
+        if ~g.stance(i)
+            pTd(:, i) = fh.p_touchdown(:, i);
+        elseif ~was(i)
+            if est.p_feet(3, i) > 0.1 && pTd(3, i) < 0.1
+                stride = max(stride, est.p_feet(1, i) - pTd(1, i));
+            end
+            est.p_feet(:, i) = pTd(:, i);
+            if i > 2 && ~left(i) && pTd(3, i) < 0.95
+                left(i) = true;
+                if first == 0, first = i; end
+                lead = max(lead, s.p_ref(1) + P.p_nom(1, i) * cos(s.pitch) - pTd(1, i));
+            end
+        end
+    end
+    was = g.stance(:);
+end
+zEnd = max(est.p_feet(3, :));
 end
 
 function [n, tilt, gap, up] = treadFlips(tc, P, dx)
