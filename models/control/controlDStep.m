@@ -21,6 +21,7 @@ end
 if ~s.init
     s.p_st = est.p_feet;
     s.p_lo = est.p_feet;
+    s.p_tgt = est.p_feet;
     s.init = true;
 end
 
@@ -35,13 +36,39 @@ air = false(4, 1);          % swinging, or still above the ground after the plan
 pB = zeros(3, 4);
 vSw = zeros(3, 4);
 fastDn = false(4, 1);       % short (trot) swing onto a lower tread
+resume = false(4, 1);
 for i = 1:4
     swing(i) = brefOk && t >= fh.t_liftoff(i) && t < fh.t_touchdown(i);
+    if est.contact(i)
+        s.t_ok(i) = t;
+    end
+    lost = P.td_lost > 0 && t - s.t_ok(i) > P.td_lost;      % stood, but has no ground under it any more
+    if s.early(i) && lost && swing(i)
+        % It only brushed a board, or slid off it: on with the swing. The foot used
+        % to hang in the air until its planned landing, then got the full standing
+        % force there and hit the ground with 1300 to 3200 N.
+        s.early(i) = false;
+        s.swing(i) = true;
+        resume(i) = true;
+    end
+    if ~swing(i)
+        s.early(i) = false;
+    elseif P.td_high > 0 && ~s.early(i) && s.swing(i) && est.contact(i) ...
+            && t > (fh.t_liftoff(i) + fh.t_touchdown(i)) / 2 ...
+            && est.p_feet(3, i) > s.p_tgt(3, i) + P.td_high && abs(s.p_tgt(3, i) - s.p_lo(3, i)) < P.td_flat
+        % Ground higher than the plan (a board nobody saw): the foot kept pushing
+        % toward its target below the surface and threw the body up by 4 cm.
+        s.early(i) = true;
+    end
+    swing(i) = swing(i) && ~s.early(i);
     if swing(i) && ~s.swing(i)
         s.p_lo(:, i) = est.p_feet(:, i);
         s.p_tgt(:, i) = fh.p_touchdown(:, i);
     elseif ~swing(i) && s.swing(i)
-        if P.td_wait > 0 && ~est.contact(i)
+        if s.early(i)
+            s.p_st(:, i) = est.p_feet(:, i) - [0; 0; P.td_preload];
+            s.t_st(i) = t;
+        elseif P.td_wait > 0 && ~est.contact(i)
             s.wait(i) = true;
             s.t_wait(i) = t;
             s.p_wait(:, i) = est.p_feet(:, i);
@@ -56,9 +83,21 @@ for i = 1:4
         % Late foot on the ground (or given up on): stance starts here. The
         % plan (fh) already shows this leg's next step, so use the target kept.
         s.wait(i) = false;
+        s.t_ok(i) = 1e9;                     % no ground found: not looked for again before the next contact
+        if est.contact(i), s.t_ok(i) = t; end
         s.p_st(:, i) = [est.p_feet(1:2, i); min(est.p_feet(3, i), s.p_tgt(3, i) - P.td_preload)];
         s.t_st(i) = t;
     end
+    if ~swing(i) && ~s.wait(i) && lost && t - s.t_st(i) > P.td_lost
+        % A standing foot without ground (off the edge of a board): lower it
+        % until it stands again, without load.
+        s.wait(i) = true;
+        s.lost(i) = true;
+        s.t_wait(i) = t;
+        s.p_wait(:, i) = est.p_feet(:, i);
+        s.p_tgt(3, i) = min([s.p_tgt(3, i), s.p_st(3, i) + P.td_preload, est.p_feet(3, i)]);
+    end
+    s.lost(i) = s.lost(i) && s.wait(i);
     if swing(i)
         T = max(fh.t_touchdown(i) - fh.t_liftoff(i), 1e-3);
         u = min(max((t - fh.t_liftoff(i)) / T, 0), 1);
@@ -89,14 +128,28 @@ for i = 1:4
         else
             vW = zeros(3, 1);
         end
+        if resume(i)
+            s.off(:, i) = est.p_feet(:, i) - pW;
+            s.t_off(i) = t;
+        end
+        fo = 1 - (t - s.t_off(i)) / P.t_resume;
+        if fo > 0                            % back to the path from where the foot was held up
+            pW = pW + fo * s.off(:, i);
+            vW = vW - s.off(:, i) / P.t_resume;
+        end
         vSw(:, i) = R' * (vW - est.v_WB - cross(R * est.w_B, pW - est.p_WB));
         pB(:, i) = R' * (pW - est.p_WB);
     elseif s.wait(i)
         % late foot: straight down from where it is until it touches. Not over
         % the foothold: the feet overshoot it by 7 cm, and pulling them back
         % made them land at 1.2 m/s.
-        pW = [s.p_wait(1:2, i); s.p_tgt(3, i) - P.td_depth - P.td_vz * (t - s.t_wait(i))];
-        vSw(:, i) = R' * ([0; 0; -P.td_vz] - est.v_WB - cross(R * est.w_B, pW - est.p_WB));
+        vz = P.td_vz;
+        pW = [s.p_wait(1:2, i); s.p_tgt(3, i) - P.td_depth - vz * (t - s.t_wait(i))];
+        if s.lost(i) && s.p_wait(3, i) - P.v_lost * (t - s.t_wait(i)) > pW(3)
+            vz = P.v_lost;
+            pW(3) = s.p_wait(3, i) - vz * (t - s.t_wait(i));
+        end
+        vSw(:, i) = R' * ([0; 0; -vz] - est.v_WB - cross(R * est.w_B, pW - est.p_WB));
         pB(:, i) = R' * (pW - est.p_WB);
     else
         if P.stance_meas
@@ -129,6 +182,12 @@ else
     % controller W: force QP tracking the MPC forces plus a pose PD wrench,
     % with friction cones and joint torque limits
     Qp = P.qp;
+    Tsw = fh.t_touchdown(:) - fh.t_liftoff(:);    % s, swing times (0: no step planned)
+    half = abs(fh.t_liftoff(1) - fh.t_liftoff(2));        % s, from one diagonal pair's liftoff to the other's
+    if all(Tsw(1:2) > 1e-3 & Tsw(1:2) < P.fast_T) && abs(half - Tsw(1)) < Qp.t_pause
+        % trot on the flat: one pair lifts as the other lands (on stairs 50 ms on four feet, planningParams P.trot_st)
+        Qp.Kd_pos = Qp.Kd_pos_trot;
+    end
     rF = est.p_feet - est.com_W;
     Aw = zeros(6, 12); JtR = zeros(3, 3, 4);
     for i = 1:4
@@ -149,6 +208,18 @@ else
     end
     if ~any(fM(3, :) > 0)
         wDes = [F; Tq];                  % no MPC forces yet (first steps): D's wrench
+    end
+    if P.tau_mu > 0
+        % Friction limit learned from slipping: a loaded foot that slides cannot
+        % carry the share of sideways force it was asked for.
+        s.mu = s.mu + (Qp.mu - s.mu) * P.dt / P.tau_mu;
+        for i = 1:4
+            ff = s.f_qp(:, i);
+            if stance(i) && est.contact(i) && t - s.t_st(i) > 0.03 && ff(3) > 100 && norm(est.v_feet(1:2, i)) > P.v_slide
+                s.mu = max(min(s.mu, 0.9 * norm(ff(1:2)) / ff(3)), P.mu_min);
+            end
+        end
+        Qp.mu = s.mu;
     end
     fzCap = Qp.fz_max * ones(4, 1);
     if P.load_rate > 0 && sum(stance) == 4
@@ -226,6 +297,12 @@ for i = 1:4
             vFootB = -R' * (est.v_WB + cross(R * est.w_B, s.p_st(:, i) - est.p_WB));
         end
         qd_des(jj) = (Ji' * Ji + 1e-6 * eye(3)) \ (Ji' * vFootB);
+    end
+    if P.lim.on && (air(i) || ~est.contact(i))
+        % explicit joint speed and angle limits (legLimit), for the torque that
+        % the feedforward and the joint PD give together
+        pd = kp(jj) .* (q_des(jj) - qi) + kd(jj) .* (qd_des(jj) - est.qd(jj));
+        tau(jj) = legLimit(tau(jj) + pd, qi, est.qd(jj), R' * [0; 0; P.g], i, P.lim) - pd;
     end
 end
 % --- arm: posture hold, gravity feedforward --------------------------------

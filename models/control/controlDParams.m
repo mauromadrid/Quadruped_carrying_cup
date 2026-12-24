@@ -21,6 +21,16 @@ P.td_depth = 0.02;   % m, swing target ends this far below the planned foothold
 P.td_preload = 0.005; % m, stance anchor below the ground
 P.stance_meas = false; % stance joint PD: false = feet relative to the reference body pose (also moves the body), true = hold the feet where they stand
 P.td_wait = 0;        % s, a late foot keeps lowering for up to this long until it touches the ground (0 = off: stance from the planned time)
+P.td_high = 0;        % m, a foot that touches this far above its foothold in the second half of its swing stands there at once (0 = off)
+P.td_flat = 0.10;     % m, but not on stairs: only swings whose foothold is within this height of the liftoff
+P.td_lost = 0;        % s, a standing foot without contact for longer than this has lost the ground: swing on, or lower it (0 = off)
+P.v_lost = 1.0;       % m/s, it is lowered this fast down to the ground it was planned on, then with P.td_vz
+P.t_resume = 0.06;    % s, a foot that was held up in its swing is back on its path after this
+P.lim = struct('on', false, 'v', 0.9 * [23; 23; 14], ...  % rad/s, joint speed limits (hip, thigh, calf) with 10 % margin
+    'q_min', [-0.85; -0.92; -2.80], 'q_max', [0.85; 4.67; -0.45], ...   % rad, 0.02 inside the URDF's limits
+    'k_v', 100, 'k_q', 40, 'b', [1; 1; 1]);       % 1/s, barrier gains (legLimit); N m s/rad, joint damping
+P.tau_mu = 0;         % s, the friction limit learned from slipping feet recovers this slowly (0 = off, W only)
+P.v_slide = 0.15; P.mu_min = 0.2;     % m/s, a loaded foot faster than this slides; lowest learned limit
 P.td_vz = 0.2;        % m/s, lowering speed of the target of a late foot
 P.keep_wrench = false; % the standing feet take over the planned force of a foot that has just lifted (W only)
 P.load_rate = 0;      % N/s, a foot takes and gives up its load at most this fast while the other three stand (W only, 0 = off)

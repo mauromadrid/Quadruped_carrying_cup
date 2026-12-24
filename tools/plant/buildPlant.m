@@ -294,6 +294,22 @@ set_param([m '/cup_load'], 'EnableForce', 'on', 'ForceResolutionFrame', 'World',
 connect(m, 'cw_f', 'R1', 'cup_load', 'L1');
 connect(m, 'cw_t', 'R1', 'cup_load', 'L2');
 connect(m, 'cup_tf', 'R1', 'cup_load', 'R1');
+% Push on the trunk (FaultBus.push_wrench): force and moment in W at the base_link origin
+add_block('simulink/Sources/In1', [m '/push_wrench']);
+add_block('simulink/Signal Routing/Demux', [m '/pw_demux'], 'Outputs', '[3 3]');
+add_line(m, 'push_wrench/1', 'pw_demux/1');
+add_block('nesl_utility/Simulink-PS Converter', [m '/pw_f']);
+add_block('nesl_utility/Simulink-PS Converter', [m '/pw_t']);
+set_param([m '/pw_f'], 'Unit', 'N', 'FilteringAndDerivatives', 'filter', 'InputFilterTimeConstant', '0.002');
+set_param([m '/pw_t'], 'Unit', 'N*m', 'FilteringAndDerivatives', 'filter', 'InputFilterTimeConstant', '0.002');
+add_line(m, 'pw_demux/1', 'pw_f/1');
+add_line(m, 'pw_demux/2', 'pw_t/1');
+add_block('sm_lib/Forces and Torques/External Force and Torque', [m '/push_load']);
+set_param([m '/push_load'], 'EnableForce', 'on', 'ForceResolutionFrame', 'World', ...
+    'EnableTorque', 'on', 'TorqueResolutionFrame', 'World');
+connect(m, 'pw_f', 'R1', 'push_load', 'L1');
+connect(m, 'pw_t', 'R1', 'push_load', 'L2');
+connect(m, 'base_link', 'L1', 'push_load', 'R1');
 % Whole-robot CoM (grounded ground slab excluded)
 add_block('sm_lib/Body Elements/Inertia Sensor', [m '/com_sensor']);
 set_param([m '/com_sensor'], 'SensorExtent', 'Mechanism', 'ExcludeGroundedBodies', 'on', ...
@@ -383,8 +399,21 @@ add_line(mdl, 'scenario/1', 'ScenarioCheck/1');
 add_block('simulink/Model Verification/Assertion', [mdl '/scenario_matches_RT'], 'Position', [230 105 260 129], ...
     'Enabled', 'on', 'StopWhenAssertionFail', 'on');
 add_line(mdl, 'ScenarioCheck/1', 'scenario_matches_RT/1');
-add_block('simulink/Sinks/Terminator', [mdl '/term_faults'], 'Position', [140 180 160 194]);
-add_line(mdl, 'faults/1', 'term_faults/1');
+% Push of the test harness: held at 1 kHz, into the mechanics like the cup load
+mf(mdl, 'PushWrench', [120 175 200 205], {'function w = fcn(flt)', 'w = double(flt.push_wrench(:));'}, {}, 'TS_CTRL', false);
+add_line(mdl, 'faults/1', 'PushWrench/1');
+if P.local_solver
+    add_block('simulink/Signal Attributes/Rate Transition', [mdl '/rt_push'], 'Position', [250 180 270 200], ...
+        'OutPortSampleTime', num2str(P.local_ts));
+    add_line(mdl, 'PushWrench/1', 'rt_push/1');
+    add_line(mdl, 'rt_push/1', 'Mechanics/3');
+else
+    mf(mdl, 'push_hold', [250 175 310 205], {'function y = fcn(w, t)', 'y = w + 0 * t;'}, {}, '-1', false);
+    add_block('simulink/Sources/Clock', [mdl '/push_clock'], 'Position', [215 205 235 225]);
+    add_line(mdl, 'PushWrench/1', 'push_hold/1');
+    add_line(mdl, 'push_clock/1', 'push_hold/2');
+    add_line(mdl, 'push_hold/1', 'Mechanics/3');
+end
 
 % With the local solver the mechanics is discrete (P.local_ts): the joint PD
 % runs at that rate too, like a motor driver loop.
@@ -476,8 +505,9 @@ mf(mdl, 'Sensors', [800 40 960 240], ...
     {'function s = fcn(t, q, qd, tau_motor, imu, fc, cup)', ...
      's = plantSensors(t, q, qd, tau_motor, imu, fc, cup, plantWithRun(P, RT));'}, {'s', 'Bus: SensorBus'}, 'TS_CTRL');
 mf(mdl, 'GroundTruth', [800 300 960 560], ...
-    {'function g = fcn(t, q, qd, tau_motor, base, feet, fc, tcp, trunk_hit, com, cup, xs, so, xb, co)', ...
-     'g = plantGroundTruth(t, q, qd, tau_motor, base, feet, fc, tcp, trunk_hit, com, cup, xs, so, xb, co, plantWithRun(P, RT));'}, ...
+    {'function g = fcn(t, q, qd, tau_motor, base, feet, fc, tcp, trunk_hit, com, cup, xs, so, xb, co, pw)', ...
+     'g = plantGroundTruth(t, q, qd, tau_motor, base, feet, fc, tcp, trunk_hit, com, cup, xs, so, xb, co, plantWithRun(P, RT));', ...
+     'g.push_active = any(abs(pw) > 0);'}, ...
     {'g', 'Bus: GroundTruthBus'}, 'TS_CTRL');
 add_line(mdl, 'clock/1', 'Sensors/1');
 add_line(mdl, slowPort(mdl, 'Mechanics', mo.q, P), 'Sensors/2');
@@ -497,6 +527,7 @@ for i = 1:numel(src)
 end
 add_line(mdl, slowPort(mdl, 'slosh_x', 1, P), 'GroundTruth/12');
 add_line(mdl, slowPort(mdl, 'Slosh', 2, P), 'GroundTruth/13');
+add_line(mdl, 'PushWrench/1', 'GroundTruth/16');
 % Fun task: analytic ball (plantBall.m) against the true blade pose; its state
 % reaches GroundTruth one step late (no algebraic loop). Event codes are
 % BallEvent values (LAUNCH 1, PADDLE 3, OUT 5), the last one is held.

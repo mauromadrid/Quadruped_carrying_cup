@@ -20,6 +20,8 @@ arguments
     opts.StateSource (1,:) char {mustBeMember(opts.StateSource, {'GT', 'EKF'})} = 'GT'
     opts.NoiseSeed (1,1) double = -1      % >= 0: sensor noise on with this seed
     opts.Seed (1,1) double = 0             % 1..20: randomised scenario (set R, makeScenario) with sensor noise
+    opts.Push (:,8) double = zeros(0, 8)   % pushes on the trunk, rows [t_start duration fx fy fz mx my mz], world axes
+    opts.Mu (1,1) double = NaN             % friction coefficient, default from the scenario
     opts.CupHeld (1,1) logical = false     % cup with water in the gripper
     opts.CupPick (1,1) logical = false     % cup on the pedestal, picked up by the mission (CUP-08)
     opts.Carry (1,1) logical = true        % with the cup: arm task CARRY_CUP (false: fixed posture)
@@ -33,6 +35,8 @@ cfg.stopTime = stopTime;
 cfg.perception = opts.Perception; cfg.env = opts.Env;
 cfg.stateSource = opts.StateSource;
 cfg.cupHeld = opts.CupHeld;
+cfg.push = opts.Push;
+if ~isnan(opts.Mu), cfg.scenario.mu = opts.Mu; end
 cfg.cupPick = opts.CupPick;
 if opts.NoiseSeed >= 0, cfg.noise = true; cfg.seed = opts.NoiseSeed; end
 if opts.Seed > 0, cfg.noise = true; cfg.seed = opts.Seed; end

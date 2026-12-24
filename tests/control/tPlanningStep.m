@@ -39,6 +39,9 @@ classdef tPlanningStep < matlab.unittest.TestCase
                 est.p_WB = s.p_ref; est.v_WB = s.v_ref; est.com_W = s.p_ref;
                 st = tc.stairs;
                 if t >= tSeen, st = stairs; end
+                if ~st.detected                     % the feet come along, below their hips
+                    est.p_feet(1:2, :) = s.p_ref(1:2) + [cos(s.yaw) -sin(s.yaw); sin(s.yaw) cos(s.yaw)] * tc.P.p_nom(1:2, :);
+                end
                 [g, fh, b, ~, ~, s] = planningStep(s, t, est, m, st, tc.P);
                 log.t(k) = t;
                 log.swing(k, :) = ~g.stance';
@@ -201,7 +204,7 @@ classdef tPlanningStep < matlab.unittest.TestCase
             % all the way down: the body trailed and a calf hit its stop (S17 down, trot,
             % seeds 2, 3, 7, 23). A foot that waited there then reached the floor in one 45 cm
             % step (knee 17.6 rad/s)
-            P = tc.P; Poff = P; Poff.dn_leave = 0; Plong = P; Plong.dn_floor = 0;
+            P = tc.P; Poff = P; Poff.dn_leave = 0; Poff.dn_lead = 0; Plong = P; Plong.dn_floor = 0; Plong.dn_lead = 0;
             lead = 0; last = 0; first = []; firstOff = []; floorStep = 0; floorOff = 0;
             for dx = 0:0.02:0.26                         % start at different distances from the edge
                 [l1, z1, f1, o1] = trotLeave(tc, P, dx);
@@ -215,6 +218,303 @@ classdef tPlanningStep < matlab.unittest.TestCase
             tc.verifyLessThan(last, 0.05);                        % and nobody stays up there
             tc.verifyLessThanOrEqual(floorStep, P.dn_floor + 0.02);
             tc.verifyGreaterThan(floorOff, P.dn_floor + 0.02);    % the limit is needed
+        end
+
+        function trotLinesUpWithTheLanding(tc)
+            % the right leading foot left the landing with the tread anywhere from 5 to 21 cm
+            % ahead of its hip; at 5 cm the body ran ahead of its feet (S17 down, seed 23)
+            Poff = tc.P; Poff.dn_lead = 0; a = []; b = [];
+            for dx = 0:0.03:0.27                         % start at different distances from the edge
+                [~, ~, ~, ~, a(end + 1)] = trotLeave(tc, Poff, dx); %#ok<AGROW>
+                [~, ~, ~, ~, b(end + 1)] = trotLeave(tc, tc.P, dx); %#ok<AGROW>
+            end
+            tc.log(1, sprintf('tread ahead of the hip (cm), off: %s | on: %s', mat2str(100 * a, 3), mat2str(100 * b, 3)));
+            tc.verifyGreaterThan(max(a) - min(a), 0.10);         % the adjustment is needed
+            tc.verifyLessThan(max(abs(b - tc.P.dn_lead)), 0.04);   % the speed limits leave this much
+        end
+
+        function trotFrontFootWaitsForALaggingBody(tc)
+            % with the body behind its plan the front feet landed almost under it, took all the load
+            % and the body stopped (S17 down on the EKF, seeds 0, 13, 15, 16)
+            Poff = tc.P; Poff.dn_trail = 0; on = []; off = []; zOn = [];
+            for dx = 0:0.05:0.25                         % start at different distances from the edge
+                [~, ~, ~, ~, ~, off(end + 1)] = trotLeave(tc, Poff, dx, 0.08); %#ok<AGROW>
+                [~, zOn(end + 1), ~, ~, ~, on(end + 1)] = trotLeave(tc, tc.P, dx, 0.08); %#ok<AGROW>
+            end
+            tc.log(1, sprintf('front foot ahead of the body (cm), off: %s | on: %s', mat2str(100 * off, 3), mat2str(100 * on, 3)));
+            tc.verifyLessThan(min(off), 0.05);                     % the rule is needed
+            tc.verifyGreaterThan(min(on), tc.P.dn_trail - 0.02);
+            tc.verifyLessThan(max(zOn), 0.05);                     % and nobody stays up there
+        end
+
+        function trotRearFootWaitsForALaggingBodyUphill(tc)
+            % a rear foot landed under a body that lags cannot push it uphill: it stopped and
+            % fell back (S17 up, 100 N push to the right). lag grows to 18 cm on the flight.
+            Poff = tc.P; Poff.up_trail = 0; on = []; off = []; zOn = [];
+            for dx = 0:0.05:0.25
+                off(end + 1) = trotClimb(tc, Poff, dx, 0.18); %#ok<AGROW>
+                [on(end + 1), zOn(end + 1)] = trotClimb(tc, tc.P, dx, 0.18); %#ok<AGROW>
+            end
+            tc.log(1, sprintf('rear foot behind the body (cm), off: %s | on: %s', mat2str(100 * off, 3), mat2str(100 * on, 3)));
+            tc.verifyLessThan(min(off), 0.02);                     % the rule is needed
+            tc.verifyGreaterThan(min(on), tc.P.up_trail - 0.02);
+            tc.verifyGreaterThan(min(zOn), 0.95);                  % and all feet reach the top
+            on = trotClimb(tc, tc.P, 0, 0.05); off = trotClimb(tc, Poff, 0, 0.05);
+            tc.verifyEqual(on, off);                               % nothing changes in a normal climb
+        end
+
+        function trotStepsSidewaysToCatchTheBody(tc)
+            % the feet followed a side speed of 0.4 m/s by only 3 cm, and the sway grew (S17 up, seed 6)
+            st = tc.stairs; st.detected = true; st.n_steps = int32(6); st.direction = [1; 0]; st.landing_z = [0; 1.02];
+            for k = 1:6
+                st.riser_h(k) = 0.17;
+                st.nosing(:, 1, k) = [1 + 0.28 * (k - 1); -0.6; 0.17 * k];
+                st.nosing(:, 2, k) = [1 + 0.28 * (k - 1); 0.6; 0.17 * k];
+            end
+            st.tread_d(1:5) = 0.28;
+            m = tc.mission; m.gait = GaitType.TROT; m.goal_pose = [3; 0; tc.P.h_stand; 0];
+            y = zeros(2, 4); P = tc.P; P.k_push = 0;             % the climb's own law only
+            for c = 1:2
+                s = planningInit(); e = tc.est; e.v_WB = [0; 0.4 * (c - 1); 0]; e.contact(:) = false;   % no standing feet: no prediction
+                for k = 1:3
+                    [~, fh, ~, ~, ~, s] = planningStep(s, (k - 1) * tc.P.dt, e, m, st, P);
+                end
+                left = min(max(fh.t_touchdown(:)' - 2 * tc.P.dt, 0), (1 - tc.P.trot_st.duty) * tc.P.trot_st.period);
+                y(c, :) = fh.p_touchdown(2, :) - e.v_WB(2) * left;      % without the way until touchdown
+            end
+            tc.verifyEqual(y(2, :) - y(1, :), 0.4 * tc.P.k_lat * ones(1, 4), 'AbsTol', 0.005);
+        end
+
+        function trotClimbKeepsOffTheEdges(tc)
+            % rear left foot too far back on each tread, 7 cm past the last edge only, and the
+            % first step too low (S17 up, seeds 4 and 6, and every climb with the EKF)
+            st = tc.stairs; st.detected = true; st.n_steps = int32(6); st.direction = [1; 0]; st.landing_z = [0; 1.02];
+            for k = 1:6
+                st.riser_h(k) = 0.17;
+                st.nosing(:, 1, k) = [1 + 0.28 * (k - 1); -0.6; 0.17 * k];
+                st.nosing(:, 2, k) = [1 + 0.28 * (k - 1); 0.6; 0.17 * k];
+            end
+            st.tread_d(1:5) = 0.28; P = tc.P;
+            m = tc.mission; m.gait = GaitType.TROT; m.goal_pose = [4; 0; P.h_stand; 0];
+            s = planningInit(); e = tc.est; pTd = e.p_feet; ap = zeros(1, 4); was = true(4, 1);
+            for k = 1:round(12 / P.dt)
+                t = (k - 1) * P.dt;
+                if s.init, e.p_WB = s.p_ref; e.com_W = s.p_ref; end
+                e.v_WB = s.v_ref;
+                [g, fh, ~, ~, ~, s] = planningStep(s, t, e, m, st, P);
+                for i = 1:4
+                    if ~g.stance(i)
+                        pTd(:, i) = fh.p_touchdown(:, i); ap(i) = fh.apex_h(i);
+                    elseif ~was(i)
+                        x = pTd(1, i); z = floor((x - 1) / 0.28 + 1e-6) + 1;
+                        if z >= 6 && e.p_feet(3, i) < 0.95
+                            tc.verifyGreaterThan(x - 2.4, P.m_land_up - 1e-3);        % first step onto the top landing
+                        elseif z >= 1 && z < 6
+                            tc.verifyGreaterThan(x - 1 - 0.28 * (z - 1), 0.115);
+                            tc.verifyGreaterThan(1 + 0.28 * z - x, P.m_riser + 0.03);
+                        end
+                        if e.p_feet(3, i) < 0.1 && pTd(3, i) > 0.1
+                            tc.verifyEqual(ap(i), P.apex_first);
+                        elseif pTd(3, i) > 0.1
+                            tc.verifyEqual(ap(i), P.trot_st.apex);
+                        end
+                        e.p_feet(:, i) = pTd(:, i);
+                    end
+                end
+                was = g.stance(:);
+            end
+            tc.verifyGreaterThan(min(e.p_feet(3, :)), 0.9);          % all feet on the top landing
+        end
+
+        function trotKeepsItsSpeedOntoTheTopLanding(tc)
+            % the body slowed down while the rear feet came up, stopped leaning back over them
+            % and tipped over (S17 up, seeds 1, 3, 4, 6)
+            st = tc.stairs; st.detected = true; st.n_steps = int32(6); st.direction = [1; 0]; st.landing_z = [0; 1.02];
+            for k = 1:6
+                st.riser_h(k) = 0.17;
+                st.nosing(:, 1, k) = [1 + 0.28 * (k - 1); -0.6; 0.17 * k];
+                st.nosing(:, 2, k) = [1 + 0.28 * (k - 1); 0.6; 0.17 * k];
+            end
+            st.tread_d(1:5) = 0.28; P = tc.P;
+            m = tc.mission; m.gait = GaitType.TROT; m.goal_pose = [3; 0; P.h_stand; 0];
+            s = planningInit(); e = tc.est; pTd = e.p_feet; was = true(4, 1); vClimb = NaN; vUp = NaN; xMax = 0;
+            for k = 1:round(14 / P.dt)
+                t = (k - 1) * P.dt;
+                if s.init, e.p_WB = s.p_ref; e.com_W = s.p_ref; end
+                e.v_WB = s.v_ref;
+                [g, fh, ~, ~, ~, s] = planningStep(s, t, e, m, st, P);
+                for i = 1:4
+                    if ~g.stance(i)
+                        pTd(:, i) = fh.p_touchdown(:, i);
+                    elseif ~was(i)
+                        e.p_feet(:, i) = pTd(:, i);
+                    end
+                end
+                was = g.stance(:);
+                if isnan(vClimb) && s.p_ref(1) > 2, vClimb = s.v_ref(1); end
+                if isnan(vUp) && min(e.p_feet(3, :)) > 0.95, vUp = s.v_ref(1); end
+                xMax = max(xMax, s.p_ref(1));
+            end
+            tc.log(1, sprintf('climbing %.2f m/s, all feet up %.2f m/s, furthest %.3f, end %.3f m', vClimb, vUp, xMax, s.p_ref(1)));
+            tc.verifyGreaterThan(vUp, 0.8 * vClimb);
+            tc.verifyLessThan(xMax, 3.02);                           % and stops at the goal
+            tc.verifyEqual(s.p_ref(1), 3, 'AbsTol', 0.02);
+        end
+
+        function trotReferenceFollowsTheBodySideways(tc)
+            % pulling the body back to the line leaned it over: 17 deg (S17 up, seeds 1, 2, 6)
+            st = tc.stairs; st.detected = true; st.n_steps = int32(6); st.direction = [1; 0]; st.landing_z = [0; 1.02];
+            for k = 1:6
+                st.riser_h(k) = 0.17;
+                st.nosing(:, 1, k) = [1 + 0.28 * (k - 1); -0.6; 0.17 * k];
+                st.nosing(:, 2, k) = [1 + 0.28 * (k - 1); 0.6; 0.17 * k];
+            end
+            st.tread_d(1:5) = 0.28; P = tc.P;
+            m = tc.mission; m.gait = GaitType.TROT; m.goal_pose = [3; 0; P.h_stand; 0];
+            for up = [true false]                       % on the stairs, and on the flat without stairs
+                sm = st; sm.detected = up; s = planningInit(); e = tc.est; b = tc.P.tpl.body;
+                for k = 1:round(2 / P.dt)
+                    if s.init, e.p_WB = s.p_ref - [0; 0.1 * (k * P.dt > 1); 0]; e.com_W = e.p_WB; end
+                    if s.init && k * P.dt > 1, e.p_WB(2) = -0.1; end
+                    [~, ~, b, ~, ~, s] = planningStep(s, (k - 1) * P.dt, e, m, sm, P);
+                end
+                off = b.p_now(2) - e.p_WB(2);
+                if up, tc.verifyLessThan(abs(off), P.ref_side + 0.005); else, tc.verifyGreaterThan(off, 0.07); end
+            end
+        end
+
+        function trotStepsTowardThePush(tc)
+            % 400 N for 0.2 s from the side: the feet landed in their usual places and it fell
+            % (this law still acts along the way, and sideways once stairs are in sight)
+            P = tc.P; P.s2s = 0; m = tc.mission; m.gait = GaitType.TROT; m.goal_pose = [5; 0; P.h_stand; 0];
+            for push = [0 0.15 0.8 -0.8; 0 0 0 0]                % side speed after 1 s (m/s): none, normal sway, pushes
+                s = planningInit(); e = tc.est; got = nan(1, 4); v = push(1);
+                for k = 1:round(1.6 / P.dt)
+                    t = (k - 1) * P.dt;
+                    if s.init, e.p_WB = s.p_ref; e.com_W = s.p_ref; end
+                    e.v_WB = s.v_ref; e.contact(:) = false;
+                    if t > 1, e.v_WB(2) = v; e.p_WB(2) = v * (t - 1); end
+                    e.p_feet(1:2, :) = e.p_WB(1:2) + P.p_nom(1:2, :);          % lift off below their hips
+                    [g, fh, ~, ~, ~, s] = planningStep(s, t, e, m, tc.stairs, P);
+                    for i = 1:4, if t > 1 && ~g.stance(i), got(i) = fh.p_touchdown(2, i) - e.p_WB(2) - v * (fh.t_touchdown(i) - t) - P.p_nom(2, i); end, end
+                end
+                if abs(v) < 0.2, tc.verifyLessThan(max(abs(got)), 0.035);
+                else
+                    tc.verifyGreaterThan(min(got * sign(v)), 0.09);          % all four, toward the push
+                    tc.verifyLessThan(max(got * sign(v)), 0.20);
+                end
+            end
+        end
+
+        function trotAnswersALeftoverRoll(tc)
+            % a roll left over from the last step becomes side speed in the next: the feet must
+            % step to that side too (the cup spilled 2 s after a 200 N push)
+            m = tc.mission; m.gait = GaitType.TROT; m.goal_pose = [5; 0; tc.P.h_stand; 0];
+            Poff = tc.P; Poff.s2s = 0; Ps = {tc.P, Poff}; y = zeros(2, 3); roll = deg2rad([0 4 -4]);
+            for c = 1:2
+                for a = 1:3
+                    P = Ps{c}; s = planningInit(); e = tc.est;
+                    for k = 1:round(1.2 / P.dt)
+                        t = (k - 1) * P.dt;
+                        if s.init, e.p_WB = s.p_ref; e.com_W = s.p_ref; end
+                        e.v_WB = s.v_ref; e.contact(:) = true;
+                        if t > 1, e.q_WB = [cos(roll(a) / 2); sin(roll(a) / 2); 0; 0]; end
+                        e.p_feet(1:2, :) = e.p_WB(1:2) + P.p_nom(1:2, :);
+                        [g, fh, ~, ~, ~, s] = planningStep(s, t, e, m, tc.stairs, P);
+                    end
+                    sw = find(~g.stance(:)); y(c, a) = mean(fh.p_touchdown(2, sw));
+                end
+            end
+            tc.verifyGreaterThan(y(1, 2) - y(1, 1), 0.03);
+            tc.verifyLessThan(y(1, 3) - y(1, 1), -0.03);
+            tc.verifyEqual(y(2, 2:3), y(2, [1 1]), 'AbsTol', 1e-6);          % the old law does not see it
+            % and at any speed to the side the body is pushed to, within the legs' reach
+            P = tc.P;
+            for v = [0.4 -0.4 1.5 -1.5]
+                s = planningInit(); e = tc.est;
+                for k = 1:round(1.2 / P.dt)
+                    t = (k - 1) * P.dt;
+                    if s.init, e.p_WB = s.p_ref; e.com_W = s.p_ref; end
+                    e.v_WB = s.v_ref; if t > 1, e.v_WB(2) = v; e.p_WB(2) = v * (t - 1); end
+                    e.p_feet(1:2, :) = e.p_WB(1:2) + P.p_nom(1:2, :);
+                    [g, fh, ~, ~, ~, s] = planningStep(s, t, e, m, tc.stairs, P);
+                end
+                for i = find(~g.stance(:))'
+                    out = fh.p_touchdown(2, i) - e.p_WB(2) - v * (fh.t_touchdown(i) - t) - P.p_nom(2, i);
+                    tc.verifyGreaterThan(out * sign(v), 0.03); tc.verifyLessThan(abs(out), max(P.reach_push) + 0.01);
+                end
+            end
+        end
+
+        function trotCatchingStepIsNotTooLong(tc)
+            % feet that moved 0.42 to 0.55 m past the body in one swing took the knees to 15 to 19 rad/s
+            P = tc.P; m = tc.mission; m.gait = GaitType.TROT; m.goal_pose = [5; 0; P.h_stand; 0];
+            for cap = [P.push_travel 9]
+                s = planningInit(); e = tc.est; far = 0;
+                for k = 1:round(1.6 / P.dt)
+                    t = (k - 1) * P.dt;
+                    if s.init, e.p_WB = s.p_ref; e.com_W = s.p_ref; end
+                    e.v_WB = s.v_ref; e.contact(:) = false;
+                    if t > 1, e.v_WB(2) = 1.2; e.p_WB(2) = 1.2 * (t - 1); end
+                    from = P.p_nom(1:2, :) - [0; 0.25] * (t > 1);              % the feet trail the pushed body
+                    e.p_feet(1:2, :) = e.p_WB(1:2) + from;
+                    Q = P; Q.push_travel = cap;
+                    [g, fh, ~, ~, ~, s] = planningStep(s, t, e, m, tc.stairs, Q);
+                    for i = 1:4
+                        if t > 1.3 && ~g.stance(i)
+                            hip = e.p_WB(1:2) + e.v_WB(1:2) * (fh.t_touchdown(i) - t);
+                            far = max(far, norm(fh.p_touchdown(1:2, i) - hip - from(:, i)));
+                        end
+                    end
+                end
+                if cap < 9, tc.verifyLessThan(far, P.push_travel + 0.01); else, tc.verifyGreaterThan(far, P.push_travel + 0.05); end
+            end
+        end
+
+        function feetStayOnTheStairs(tc)
+            % pushed sideways on the stairs, a foot was sent past their side edge
+            st = tc.stairs; st.detected = true; st.n_steps = int32(6); st.direction = [1; 0]; st.landing_z = [0; 1.02];
+            for k = 1:6
+                st.riser_h(k) = 0.17;
+                st.nosing(:, 1, k) = [-1 + 0.28 * (k - 1); -0.55; 0.17 * k];
+                st.nosing(:, 2, k) = [-1 + 0.28 * (k - 1); 0.55; 0.17 * k];
+            end
+            st.tread_d(1:5) = 0.28;
+            m = tc.mission; m.gait = GaitType.TROT; m.goal_pose = [3; 0; tc.P.h_stand; 0];
+            for side = [-1 1]
+                s = planningInit(); e = tc.est; e.p_WB(1:2) = [-0.3; 0.45 * side]; e.v_WB = [0; 0.6 * side; 0]; e.contact(:) = false;
+                e.p_feet(1:2, :) = e.p_WB(1:2) + tc.P.p_nom(1:2, :);
+                for k = 1:3, [~, fh, ~, ~, ~, s] = planningStep(s, (k - 1) * tc.P.dt, e, m, st, tc.P); end
+                tc.verifyLessThanOrEqual(max(side * fh.p_touchdown(2, :)), 0.55 - tc.P.m_side + 1e-9);
+            end
+        end
+
+        function groundHeightFollowsTheStandingFeet(tc)
+            % the EKF height creeps up while trotting: feet and body goals must move with it
+            P = tc.P; m = tc.mission; m.gait = GaitType.TROT; m.goal_pose = [5; 0; P.h_stand; 0];
+            s = planningInit(); drift = 0.03;
+            for k = 1:round(3 / P.dt)
+                t = (k - 1) * P.dt; e = tc.est; up = drift * min(t / 1.5, 1);
+                if s.init, e.p_WB = s.p_ref; e.com_W = s.p_ref; end
+                e.v_WB = s.v_ref; e.p_feet(1:2, :) = e.p_WB(1:2) + P.p_nom(1:2, :);
+                e.p_feet(3, :) = P.r_foot + up; e.contact(:) = true;
+                [g, fh, b, ~, ~, s] = planningStep(s, t, e, m, tc.stairs, P);
+            end
+            tc.verifyEqual(fh.p_touchdown(3, ~g.stance), (P.r_foot + drift) * ones(1, nnz(~g.stance)), 'AbsTol', 0.002);
+            tc.verifyEqual(b.p_now(3), P.h_stand + drift, 'AbsTol', 0.004);
+        end
+
+        function trotLinesUpWithTheFirstTread(tc)
+            % where the strides met the first tread was left to chance: too close to the hip and the
+            % rear left knee went over its speed limit, too far and the robot leaned back (S17 up, seed 6)
+            Poff = tc.P; Poff.up_lead = 0; Poff.up_ahead = 0; a = []; b = [];
+            for dx = 0:0.03:0.27
+                a(end + 1) = firstTread(tc, Poff, dx); %#ok<AGROW>
+                b(end + 1) = firstTread(tc, tc.P, dx); %#ok<AGROW>
+            end
+            tc.log(1, sprintf('first tread ahead of the hip (cm), off: %s | on: %s', mat2str(100 * a, 3), mat2str(100 * b, 3)));
+            tc.verifyGreaterThan(max(a) - min(a), 0.15);
+            tc.verifyLessThan(max(abs(b - tc.P.up_lead)), 0.04);
         end
 
         function bodyHeightOnTheStairs(tc)
@@ -313,10 +613,49 @@ for k = 1:round(26 / P.dt)
 end
 end
 
-function [lead, zEnd, stride, first] = trotLeave(tc, P, dx)
+function [near, zEnd] = trotClimb(tc, P, dx, lag)
+% Trot up six steps with the body lag (m) behind its plan on the flight (it catches up at the goal).
+% near: least distance of a rear foot behind the body as it lands a tread higher (m); zEnd: lowest foot at the end (m).
+st = tc.stairs; st.detected = true; st.n_steps = int32(6); st.direction = [1; 0]; st.landing_z = [0; 1.02];
+for k = 1:6
+    st.riser_h(k) = 0.17;
+    st.nosing(:, 1, k) = [1 + dx + 0.28 * (k - 1); -0.6; 0.17 * k];
+    st.nosing(:, 2, k) = [1 + dx + 0.28 * (k - 1); 0.6; 0.17 * k];
+end
+st.tread_d(1:5) = 0.28;
+m = tc.mission; m.gait = GaitType.TROT; m.goal_pose = [4; 0; P.h_stand; 0];
+s = planningInit(); est = tc.est; near = Inf; was = true(4, 1); pTd = est.p_feet;
+for k = 1:round(16 / P.dt)
+    if s.init
+        x = s.p_ref(1) - dx;
+        est.p_WB = s.p_ref; est.p_WB(1) = est.p_WB(1) - lag * min(max((x - 1.2) / 0.4, 0), 1) * min(max((3.6 - x) / 0.4, 0), 1);
+        est.com_W = est.p_WB;
+    end
+    est.v_WB = s.v_ref;
+    [g, fh, ~, ~, ~, s] = planningStep(s, (k - 1) * P.dt, est, m, st, P);
+    for i = 1:4
+        if ~g.stance(i)
+            pTd(:, i) = fh.p_touchdown(:, i);
+        elseif ~was(i)
+            if i > 2 && pTd(3, i) > est.p_feet(3, i) + 0.1 && est.p_feet(3, i) > 0.1
+                near = min(near, est.p_WB(1) - pTd(1, i));
+            end
+            est.p_feet(:, i) = pTd(:, i);
+        end
+    end
+    was = g.stance(:);
+end
+zEnd = min(est.p_feet(3, :));
+end
+
+function [lead, zEnd, stride, first, right, near] = trotLeave(tc, P, dx, lag)
 % Trot backwards down six steps. lead: furthest a leading (rear) foot's first foothold below the
 % top landing lies ahead of its hip at touchdown (m). zEnd: highest foot at the end (m).
 % stride: longest step from the last tread onto the floor (m). first: the leg that leaves the landing first.
+% right: that distance ahead of the hip for the rear right foot alone (m).
+% near: least distance of a front foot uphill of the body as it lands on a lower tread (m), the body
+% lag (m) behind its plan below the top edge.
+if nargin < 4, lag = 0; end
 st = tc.stairs; st.detected = true; st.n_steps = int32(6); st.direction = [1; 0]; st.landing_z = [0; 1.02];
 for k = 1:6
     st.riser_h(k) = 0.17;
@@ -325,18 +664,24 @@ for k = 1:6
 end
 st.tread_d(1:5) = 0.28;
 m = tc.mission; m.gait = GaitType.TROT; m.goal_pose = [-1; 0; P.h_stand; 0];
-s = planningInit(); est = tc.est; lead = 0; stride = 0; first = 0; was = true(4, 1); left = false(1, 4);
+s = planningInit(); est = tc.est; lead = 0; stride = 0; first = 0; right = NaN; near = Inf; was = true(4, 1); left = false(1, 4);
 d = [3.2 + dx; 0; 1.02];
 est.p_WB = est.p_WB(:) + d; est.com_W = est.com_W(:) + d; est.p_feet = est.p_feet + d; pTd = est.p_feet;
 for k = 1:round(12 / P.dt)
     t = (k - 1) * P.dt;
-    if s.init, est.p_WB = s.p_ref; est.com_W = s.p_ref; end
+    if s.init
+        est.p_WB = s.p_ref; est.p_WB(1) = est.p_WB(1) + lag * min(max((2.8 - s.p_ref(1)) / 0.3, 0), 1);
+        est.com_W = est.p_WB;
+    end
     est.v_WB = s.v_ref;
     [g, fh, ~, ~, ~, s] = planningStep(s, t, est, m, st, P);
     for i = 1:4
         if ~g.stance(i)
             pTd(:, i) = fh.p_touchdown(:, i);
         elseif ~was(i)
+            if i <= 2 && pTd(3, i) > 0.1 && pTd(3, i) < est.p_feet(3, i) - 0.1
+                near = min(near, pTd(1, i) - est.p_WB(1));
+            end
             if est.p_feet(3, i) > 0.1 && pTd(3, i) < 0.1
                 stride = max(stride, est.p_feet(1, i) - pTd(1, i));
             end
@@ -344,7 +689,9 @@ for k = 1:round(12 / P.dt)
             if i > 2 && ~left(i) && pTd(3, i) < 0.95
                 left(i) = true;
                 if first == 0, first = i; end
-                lead = max(lead, s.p_ref(1) + P.p_nom(1, i) * cos(s.pitch) - pTd(1, i));
+                own = s.p_ref(1) + P.p_nom(1, i) * cos(s.pitch) - pTd(1, i);
+                lead = max(lead, own);
+                if i == 3, right = own; end
             end
         end
     end
@@ -439,5 +786,38 @@ for k = 1:round(26 / P.dt)
         end
     end
     was = gt.stance(:);
+end
+end
+
+function right = firstTread(tc, P, dx)
+% Trot up six steps, start dx further back: distance of the rear right foot's first foothold
+% on the stairs ahead of its hip at touchdown (m).
+st = tc.stairs; st.detected = true; st.n_steps = int32(6); st.direction = [1; 0]; st.landing_z = [0; 1.02];
+for k = 1:6
+    st.riser_h(k) = 0.17;
+    st.nosing(:, 1, k) = [1 + 0.28 * (k - 1); -0.6; 0.17 * k];
+    st.nosing(:, 2, k) = [1 + 0.28 * (k - 1); 0.6; 0.17 * k];
+end
+st.tread_d(1:5) = 0.28; right = NaN;
+m = tc.mission; m.gait = GaitType.TROT; m.goal_pose = [4; 0; P.h_stand; 0];
+s = planningInit(); est = tc.est; d = [-dx; 0; 0]; was = true(4, 1);
+est.p_WB = est.p_WB(:) + d; est.com_W = est.com_W(:) + d; est.p_feet = est.p_feet + d; pTd = est.p_feet;
+for k = 1:round(8 / P.dt)
+    t = (k - 1) * P.dt;
+    if s.init, est.p_WB = s.p_ref; est.com_W = s.p_ref; end
+    est.v_WB = s.v_ref;
+    [g, fh, ~, ~, ~, s] = planningStep(s, t, est, m, st, P);
+    for i = 1:4
+        if ~g.stance(i)
+            pTd(:, i) = fh.p_touchdown(:, i);
+        elseif ~was(i)
+            est.p_feet(:, i) = pTd(:, i);
+            if i == 3 && pTd(3, i) > 0.1
+                right = pTd(1, i) - (s.p_ref(1) + P.p_nom(1, i) * cos(s.pitch));
+                return
+            end
+        end
+    end
+    was = g.stance(:);
 end
 end

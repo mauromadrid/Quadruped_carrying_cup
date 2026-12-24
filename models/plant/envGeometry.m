@@ -4,7 +4,8 @@ function G = envGeometry(env, nMax, riserDh, treadDd)
 %   (top at z = 0) and nMax stair bricks. Stair brick k spans from the k-th
 %   riser to the end of the top landing, with its top at the k-th step
 %   height, so a foot on any tread touches exactly one brick top. Bricks not
-%   used by the environment are parked 50 m below the floor.
+%   used by the environment are parked 50 m below the floor. 'ROUGH' lays the
+%   bricks as low boards across the path instead (params.env.board_*).
 %   riserDh, treadDd: per-step perturbations (ScenarioBus.riser_dh,
 %   tread_dd), default zero.
 %   G.size [n x 3], G.pos [n x 3] (brick centres), G.top [n x 1],
@@ -39,6 +40,16 @@ for k = 1:nR
     G.size(k + 1, :) = [L, p.env.width, h(k)];
     G.pos(k + 1, :) = [xr(k) + L / 2, 0, h(k) / 2];
     G.top(k + 1) = h(k);
+end
+if strcmp(env, 'ROUGH')
+    for k = 1:min(numel(p.env.board_x), nMax)
+        hB = max(p.env.board_h(k) + riserDh(k), 0.005); L = p.env.board_l + treadDd(k);
+        w = p.env.width / 2; yB = p.env.board_side(k) * w / 2;        % half of the path, or all of it
+        if p.env.board_side(k) == 0, w = p.env.width; end
+        G.size(k + 1, :) = [L, w, hB];
+        G.pos(k + 1, :) = [p.env.board_x(k) + L / 2, yB, hB / 2];
+        G.top(k + 1) = hB;
+    end
 end
 G.x0 = G.pos(:, 1) - G.size(:, 1) / 2;
 G.x1 = G.pos(:, 1) + G.size(:, 1) / 2;

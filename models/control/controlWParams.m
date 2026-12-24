@@ -11,6 +11,9 @@ P = controlDParams();
 P.stance_meas = true;              % the force QP moves the body; with the reference pose the body lag (9 cm on stairs) became 25 N pushing
                                    % the feet backwards, outside the friction limit
 P.td_wait = 0.2;                   % push only with feet on the ground: late feet were pushed down and back in the air and slid 5 to 12 cm
+P.td_high = 0.015;                 % a trotting foot that met a 5 cm board pushed on to its target below it: body up 4 cm, water spilled
+P.td_lost = 0.01;                  % a foot that only brushed a board hung in the air, then slammed down (15 rad/s, 1300 to 3200 N)
+P.lim.on = true;                   % explicit joint speed and angle limits for legs without ground contact (legLimit)
 P.keep_wrench = true;              % the standing feet take over the planned force of a foot that has just lifted (controlDStep)
 P.load_rate = 5000;              % crawl: load in and out of a foot over about 40 ms; it jumped (calf 0 to 63 N m in one step)
 P.u_up = 0.60;                     % step up: lift over a longer part of the swing than D (0.45): the calf reached 101 % of its
@@ -24,7 +27,7 @@ P.fast_T = 0.27;                   % s, swings shorter than this use the fast sh
                                    % (at 0.35 the crawl took it and a foot landed 0.7 cm from a riser, tStairsW)
 P.u_up_fast = 0.75;                % rise over 75 % of the swing (was 0.60)
 P.u_xy_up_fast = [0.35 0.85];      % move forward from 35 to 85 % (was 30 to 85)
-P.apex_up_fast = 0.08;             % m, bell height on top of the rise (the gait's)
+P.apex_up_fast = 0.12;             % m, bell height on top of the rise at most (the planner asks for 8 cm, 12 cm onto the first step)
 P.u_dn = 0.42;                     % step down: start lowering earlier than D (0.5), for a gentler drop; the foot
                                    % is still above the start tread when the horizontal motion ends (P.u_xy_dn)
 % Step down, gentler than D: with the forward move in half the swing the thigh
@@ -65,7 +68,14 @@ P.com_B = comB;                    % m, CoM in the base frame (stand posture)
 % had on the body (four feet on S17: 850 to 1650 N/m horizontal, 2100 to 3700
 % vertical, 190 to 590 N m/rad) before P.stance_meas took it away: here it stays
 % inside the friction cones. Without it the body trailed 18 cm on the stairs.
-Q.Kp_pos = [1500; 1500; 3300]; Q.Kd_pos = [180; 180; 330];
+% Trot on the flat: horizontal damping 180 was a quarter of critical, the flat trot swayed at 0.85 Hz (side) and
+% 1.2 Hz (along), more every second (0.05 to 0.2 m/s in 10 s on the EKF); with the 2 Hz steps
+% that shook the cup at 3 Hz, the water's own frequency, and it spilled.
+% The crawl keeps 180: with 360 its body followed the stop and go of the steps harder, and the cup
+% climb with pushes spilled on seeds that had passed (margins 0.05 and 0.03 to -0.06 and -0.02).
+Q.Kp_pos = [1500; 1500; 3300]; Q.Kd_pos = [180; 180; 330]; Q.Kd_pos_trot = [360; 360; 330];
+Q.t_pause = 0.02;                    % s, trot damping only if the pause on four feet is shorter, so not with stairs in sight:
+                                     % there it put a foot 2 cm from a nosing (S17 up, EKF seed 12)
 Q.Kp_rot = [550; 850; 250];    Q.Kd_rot = [50; 70; 25];
 Q.w_wrench = [1; 1; 1; 10; 10; 10];  % wrench tracking weights [F; tau]
 Q.w_mpc = 1e-3;                      % pull toward the MPC forces

@@ -25,6 +25,14 @@ end
 standing = est.contact(:) & ~(t >= s.t_lo & t < s.t_td);
 [stairs, s.guard] = stairGuard(s.guard, stairs, est.p_feet, standing, P);
 
+if ~stairs.detected && nnz(standing) >= 2
+    % the estimated height creeps up while trotting (3 cm in 5 s) and uneven ground is not
+    % at the starting height: aimed at the old height, the feet hit the ground early and
+    % hard and the water spilled (trot with the cup on the EKF, flat: margin 0.62 to -0.64)
+    zs = est.p_feet(3, :)' - P.r_foot;
+    s.z0 = s.z0 + (sum(zs(standing)) / nnz(standing) - s.z0) * min(dt / P.tau_z0, 1);
+end
+
 % --- gait selection ----------------------------------------------------------
 want = 0;
 if mission.gait == GaitType.TROT
@@ -133,11 +141,82 @@ if walking && walkMode(mission.mode)
     end
     vmax = vmax * min(max(mission.speed_scale, 0), 1);
 end
+% trot down: line up the strides on the top landing with its edge. The right
+% leading foot left it wherever the gait phase put it, with the tread 5 to 21 cm
+% ahead of its hip. At 5 cm the feet were late: the body ran 10 cm ahead of its
+% plan, and with the EKF it tipped over (S17 down, seed 23); at 14 cm, still slow, it trailed and stalled (seed 38);
+% at 10 cm seeds 0 and 13 still crossed the edge late, trailed 13 cm and the front shins hit the stairs
+if s.gait == 1 && vmax > 0 && P.dn_lead > 0 && stairs.detected && stairs.n_steps >= 2 && ...
+        (mission.goal_pose(1:2) - s.p_ref(1:2))' * stairs.direction(:) < -0.2
+    uS = stairs.direction(:); nS = double(stairs.n_steps);
+    Rz = [cos(s.yaw) -sin(s.yaw); sin(s.yaw) cos(s.yaw)];
+    pn = P.p_nom(1:2, 3);
+    if (Rz * pn)' * uS < 0 && stairZone(est.p_feet(1:2, 3), stairs) == nS
+        hip = est.p_WB(1:2) + Rz * pn;
+        aT = zoneMid(hip, nS - 1, stairs, P.m_nosing_dn, P.m_riser) + P.aim_dn_back * uS;
+        go = (hip - aT)' * uS - P.dn_lead;              % way for the body until the foot should land (m)
+        v0 = max(-s.v_ref(1:2)' * uS, 0);
+        t1 = s.t_td(3);
+        if t >= s.t_lo(3), t1 = t1 + G.period; end      % the swing under way is decided
+        if s.t_leave < t1 - 0.5 * G.period || t < s.t0
+            % the first touchdown early enough: the way left takes at most P.dn_fast more speed
+            s.t_leave = t1;
+            for k = 1:12
+                if go <= (1 + P.dn_fast) * travel(s.t_leave - t, v0, vmax, P.a_max), break, end
+                s.t_leave = s.t_leave + G.period;
+            end
+        end
+        tr = s.t_leave - t;
+        if tr > 0.05
+            % spread over the time left: slowing first and speeding up after it left no margin,
+            % the body came late, the foot stayed up and the robot tipped over (seeds 12, 23, 38)
+            dv = (go - travel(tr, v0, vmax, P.a_max)) / tr;
+            vmax = vmax + min(max(dv, -P.dn_slow * vmax), P.dn_fast * vmax);
+        end
+    end
+end
+% trot up: the same at the bottom. With the first tread only 5 cm ahead of the rear right
+% hip (S17 up, seeds 4 and 6) the rear left foot trailed on every tread and its knee, nearly
+% straight at liftoff, reached 15.2 rad/s; with 10 to 16 cm it stayed below 12
+if s.gait == 1 && vmax > 0 && P.up_lead > 0 && stairs.detected && stairs.n_steps >= 2 && ...
+        (mission.goal_pose(1:2) - s.p_ref(1:2))' * stairs.direction(:) > 0.2
+    uS = stairs.direction(:); nS = double(stairs.n_steps);
+    Rz = [cos(s.yaw) -sin(s.yaw); sin(s.yaw) cos(s.yaw)];
+    if (Rz * P.p_nom(1:2, 3))' * uS < 0 && stairZone(est.p_feet(1:2, 3), stairs) == 0
+        slope = atan2(mean(stairs.riser_h(1:nS)), max(mean(stairs.tread_d(1:nS - 1)), 0.1));
+        hip = est.p_WB(1:2) + Rz * [P.p_nom(1, 3) * cos(slope); P.p_nom(2, 3)];     % body pitched by then
+        aT = zoneMid(hip, 1, stairs, P.m_nosing, P.m_riser) - P.aim_short * uS;
+        go = (aT - hip)' * uS - P.up_lead;              % way for the body until the foot should land (m)
+        v0 = max(s.v_ref(1:2)' * uS, 0);
+        t1 = s.t_td(3);
+        if t >= s.t_lo(3) && abs(s.t_up - t1) > 0.25 * G.period, t1 = t1 + G.period; end   % keep it until the foot lands
+        if s.t_up < t1 - 0.5 * G.period || t < s.t0
+            s.t_up = t1;                                % the first one it reaches without hurrying: speeding up for the one before came up short, the foot lost a cycle (seeds 4, 6)
+            for k = 1:20
+                if go + P.up_res <= travel(s.t_up - t, v0, vmax, P.a_max), break, end
+                s.t_up = s.t_up + G.period;
+            end
+        end
+        tr = s.t_up - t;
+        if tr > 0.05
+            dv = (go - travel(tr, v0, vmax, P.a_max)) / tr;
+            vmax = vmax + min(max(dv, -P.up_slow * vmax), P.up_fast * vmax);
+        end
+    end
+end
 e = mission.goal_pose(1:2) - s.p_ref(1:2);
 vc = P.k_goal * e(:);
 nv = norm(vc);
 if nv > vmax
     vc = vc * (vmax / max(nv, 1e-9));
+end
+if s.gait == 1 && stairs.detected && stairs.n_steps >= 1 && nv > 1e-6 && e(:)' * stairs.direction(:) > 0 && ...
+        (s.p_ref(1:2) - 0.5 * (stairs.nosing(1:2, 1, 1) + stairs.nosing(1:2, 2, 1)))' * stairs.direction(:) > 0
+    % trot up: keep the climbing speed and brake late. Slowing down with the distance to
+    % the goal halved the speed just when the rear feet came up; the body stopped there,
+    % leaning back over them, slid back and tipped over (S17 up, seeds 1, 3, 4, 6)
+    ne = norm(e);
+    vc = e(:) / ne * min([vmax, sqrt(2 * P.a_top * ne), P.k_top * ne]);
 end
 dv = vc - s.v_ref(1:2);
 ndv = norm(dv);
@@ -155,6 +234,36 @@ if goingDown && s.gait == 1 && P.ref_lead_dn > 0
     lead = -(s.p_ref(1:2) - est.p_WB(1:2))' * uS;
     if lead > P.ref_lead_dn
         s.p_ref(1:2) = s.p_ref(1:2) + (lead - P.ref_lead_dn) * uS;
+    end
+end
+if stairs.detected && s.gait == 1 && P.ref_lead_up > 0 && s.v_ref(1:2)' * stairs.direction(:) > 0
+    % trot up: the reference waits for a body that got stuck, instead of running away from it
+    uS = stairs.direction(1:2); uS = uS(:) / max(norm(uS), 1e-6);
+    lead = (s.p_ref(1:2) - est.p_WB(1:2))' * uS;
+    s.p_ref(1:2) = s.p_ref(1:2) - max(lead - P.ref_lead_up, 0) * uS;
+end
+if stairs.detected && s.gait == 1 && P.ref_side > 0 && s.v_ref(1:2)' * stairs.direction(:) > 0
+    % trot up: the reference follows the body sideways, the footholds bring it back. The
+    % body swayed 8 to 17 cm to the right; the force that pulled it back to the line acts
+    % at the feet, so on two diagonal feet it leaned the body further: roll and sway
+    % went together (correlation -0.9), up to 17 deg (S17 up, seeds 1, 2, 6)
+    uS = stairs.direction(1:2); uS = uS(:) / max(norm(uS), 1e-6); nL = [-uS(2); uS(1)];
+    side = nL' * (est.p_WB(1:2) - s.p_ref(1:2));
+    s.p_ref(1:2) = s.p_ref(1:2) + sign(side) * max(abs(side) - P.ref_side, 0) * nL;
+end
+rollNow = atan2(2 * (est.q_WB(1) * est.q_WB(2) + est.q_WB(3) * est.q_WB(4)), 1 - 2 * (est.q_WB(2)^2 + est.q_WB(3)^2));
+s.roll_lp = s.roll_lp + (rollNow - s.roll_lp) * dt / P.tau_roll;
+wPush = 0;
+catchPush = s.gait == 1 && P.k_push > 0 && ~(stairs.detected && stairs.n_steps >= 1 && onFlight(s.p_ref(1:2), stairs, P.stair_reach));
+if catchPush
+    % pushed while trotting off the stairs: how much the footholds catch the body (0 to 1).
+    % The reference comes along: pulling the body back to it leans it over (as on the climb)
+    wPush = min(max((norm(est.v_WB(1:2) - s.v_ref(1:2)) - P.v_push(1)) / (P.v_push(2) - P.v_push(1)), 0), 1);
+    if wPush > 0
+        d = est.p_WB(1:2) - s.p_ref(1:2); nd = norm(d);
+        if nd > P.ref_push
+            s.p_ref(1:2) = s.p_ref(1:2) + wPush * (1 - P.ref_push / nd) * d;
+        end
     end
 end
 % ground under the four nominal feet (stair model): body height above their
@@ -337,11 +446,95 @@ for i = 1:4
     if norm(vErr) > P.v_err_max                % a lurch (step down) must not drag the feet after it
         vErr = vErr * (P.v_err_max / norm(vErr));
     end
-    pxy = pb + Rtd * pn + s.v_ref(1:2) * tst / 2 + P.k_raibert * vErr;
+    kR = P.k_raibert;
+    if catchPush && ~stairs.detected, kR = P.k_raib_trot; end     % before a descent the body then fell behind and stuck (S17, EKF seed 0)
+    step = kR * vErr;
+    if s.gait == 1 && fwdBias > 0 && P.k_lat > 0
+        % trot up, sideways: the feet landed only 0.11 s times the side speed
+        % off their hips (the limit above). Stopping the body takes about 0.24 s,
+        % so it swayed further each step, to 18 cm and 18 deg of roll (S17 up, seeds 4, 6, 7).
+        % The side speed at touchdown is predicted from how far the body is off the line
+        % between its two standing feet: it often turns round during the swing, and with
+        % the speed of the moment seeds 2 and 3 swayed more
+        uS = stairs.direction(:) / max(norm(stairs.direction), 1e-6); nL = [-uS(2); uS(1)];
+        vL = nL' * (est.v_WB(1:2) - s.v_ref(1:2));
+        j1 = 1; j2 = 4;                                % the other diagonal: FR + RL or FL + RR
+        if i == 1 || i == 4, j1 = 2; j2 = 3; end
+        way = 0;
+        if t >= s.t_lo(i) && t < s.t_td(i) && est.contact(j1) && est.contact(j2)
+            f1 = est.p_feet(1:2, j1); df = est.p_feet(1:2, j2) - f1; al = df' * uS;
+            if abs(al) > 0.2
+                on = f1 + df * ((est.p_WB(1:2) - f1)' * uS) / al;     % the line beside the body
+                off = min(max(nL' * (est.p_WB(1:2) - on), -0.1), 0.1);
+                vL = vL + P.a_lat * dtd * off;
+                way = 0.5 * P.a_lat * dtd^2 * off;
+            end
+        end
+        step = step + nL * (P.k_lat * min(max(vL, -P.v_lat_max), P.v_lat_max) + way - nL' * step);
+    end
+    if wPush > 0
+        % a push of 400 N for 0.2 s from the side gave the body 0.9 m/s; the feet moved 3 cm
+        % for it (the limit above), landed in their usual places and the robot tipped over
+        vP = est.v_WB(1:2) - s.v_ref(1:2); way = zeros(2, 1);
+        j1 = 1; j2 = 4;                                % the standing diagonal: FR + RL or FL + RR
+        if i == 1 || i == 4, j1 = 2; j2 = 3; end
+        if inSwingNow(t, s, i) && est.contact(j1) && est.contact(j2)
+            f1 = est.p_feet(1:2, j1); df = est.p_feet(1:2, j2) - f1; nf = [-df(2); df(1)] / max(norm(df), 0.1);
+            off = min(max(nf' * (est.p_WB(1:2) - f1), -0.15), 0.15);     % body off the line between them: it falls away from it
+            vP = vP + P.a_lat * dtd * off * nf;
+            way = 0.5 * P.a_lat * dtd^2 * off * nf;
+        end
+        nP = norm(vP); vP = vP * min(1, P.v_push_max / max(nP, 1e-6));
+        cap = Rtd' * (P.k_push * vP + way);            % along and across the body, within the legs' reach
+        side = sign(P.p_nom(2, i));
+        cap(1) = min(max(cap(1), -P.reach_push(1)), P.reach_push(1));
+        cap(2) = side * min(max(side * cap(2), P.reach_push(3) - abs(P.p_nom(2, i))), P.reach_push(2));
+        step = (1 - wPush) * step + wPush * (Rtd * cap);
+    end
+    if s.gait == 1 && P.s2s > 0 && ~stairs.detected && inSwingNow(t, s, i)
+        % flat trot, sideways: footholds from a step-to-step model fitted to simulated runs.
+        % The speed alone says too little: a roll and a roll rate left over from the last step
+        % become side speed in the next one. With the laws above the feet answered them with
+        % the wrong sign, and after a 200 N push the body swayed on at 0.25 m/s until the cup spilled
+        j1 = 2; j2 = 3; sg = 1;                        % FR + RL land, FL + RR stand
+        if i == 2 || i == 3, j1 = 1; j2 = 4; sg = -1; end
+        cy = cos(s.yaw); sy = sin(s.yaw);
+        f1 = est.p_feet(1:2, j1); df = est.p_feet(1:2, j2) - f1; al = [cy sy] * df;
+        if abs(al) > 0.2
+            db = est.p_WB(1:2) - f1;
+            off = [-sy cy] * (db - df * ([cy sy] * db) / al);     % body beside the line between the standing feet
+            vL = [-sy cy] * (est.v_WB(1:2) - s.v_ref(1:2));
+            tau = min(max(dtd, P.s2s_tau(1)), P.s2s_tau(end));
+            g = zeros(4, 1); x0 = zeros(4, 1);
+            for k = 1:4
+                g(k) = interp1(P.s2s_tau, P.s2s_G(k, :), tau);
+                x0(k) = sg * interp1(P.s2s_tau, P.s2s_nom(k, :), tau);      % the same in undisturbed walking
+            end
+            dx = [off; vL; rollNow - s.roll_lp; est.w_B(1)] - x0;
+            side = sign(P.p_nom(2, i));
+            out = side * (g' * dx - vL * dtd);         % the body's way until touchdown is in g and in pb
+            out = side * min(max(out, P.reach_push(3) - abs(P.p_nom(2, i))), P.reach_push(2));
+            nL = Rtd(:, 2);
+            % fitted on side speeds up to 0.6 m/s; a push of 800 N gives 2 m/s: there the law above
+            wS = P.s2s * min(max((P.s2s_v(2) - abs(vL)) / (P.s2s_v(2) - P.s2s_v(1)), 0), 1);
+            step = step + wS * nL * (out - nL' * step);
+        end
+    end
+    pxy = pb + Rtd * pn + s.v_ref(1:2) * tst / 2 + step;
+    if catchPush && inSwingNow(t, s, i)
+        % the rest of a long catching step is left to the next one: feet that moved 0.42 to
+        % 0.55 m past the body in 0.25 s took the knees to 15 to 19 rad/s (limit 14)
+        go = pxy - pb - s.lo_rel(:, i); ng = norm(go);
+        if ng > P.push_travel
+            pxy = pb + s.lo_rel(:, i) + go * (P.push_travel / ng);
+        end
+    end
+    fromFloor = false;
     [zg, pxy] = stairTerrain(pxy, stairs, mNos, P.m_riser, fwdBias, s.z0);
     inSwing = t >= s.t_lo(i) && t < s.t_td(i);
     if ~inSwing
         s.lo_xy(:, i) = est.p_feet(1:2, i);   % where the foot stands before its swing
+        s.lo_rel(:, i) = est.p_feet(1:2, i) - est.p_WB(1:2);
         s.lo_z(i) = est.p_feet(3, i);
     end
     if stairs.detected && s.gait >= 1 && fwdBias ~= 0 && P.fh_one_tread
@@ -365,12 +558,38 @@ for i = 1:4
             % (one tread up each swing): the nearest tread made it stall.
             a1 = zoneMid(pxy, 1, stairs, mNos, P.m_riser);
             jt = min(jr, 1);
-            if (a1 - s.lo_xy(:, i))' * stairs.direction(:) > P.trot_up_max
+            upMax = P.trot_up_max;
+            if i == 3 && P.up_lead > 0 && s.t_up > 0 && abs(s.t_td(i) - s.t_up) < 0.25 * G.period
+                upMax = upMax + P.up_more;      % its turn: a few mm over the limit cost it a whole cycle
+            end
+            if (a1 - s.lo_xy(:, i))' * stairs.direction(:) > upMax
+                jt = 0;
+            end
+            if (Rtd * pn)' * stairs.direction(:) < 0 && P.up_ahead > 0 && ...
+                    (a1 - P.aim_short * stairs.direction(:) - (pb + Rtd * pn))' * stairs.direction(:) > P.up_ahead
+                % a rear foot not before its hip is close enough: one cycle early it landed
+                % 30 cm ahead of the hip, the robot leaned back and fell (S17 up, seed 6)
                 jt = 0;
             end
         elseif fwdBias > 0
             if jr > jc + 1 || (jr <= jc && jc >= 1 && jc < nS)
                 jt = jc + 1;
+            end
+            if s.gait == 1 && P.up_trail > 0 && (Rtd * pn)' * stairs.direction(:) < 0
+                % trot up: a rear foot waits on its tread when the body lags. Landed under
+                % the body it cannot push it uphill any more: the body stopped, tipped back
+                % and fell (S17 up, 100 N push to the right). Decided before liftoff.
+                up = jt > jc && jc >= 1;
+                if ~inSwing || (up && ~s.dn_down(i))
+                    s.dn_stay(i) = false;
+                    if up
+                        aT = zoneMid(pxy, jt, stairs, mNos, P.m_riser);
+                        pBody = est.p_WB(1:2) + s.v_ref(1:2) * dtd;
+                        s.dn_stay(i) = (pBody - aT)' * stairs.direction(:) < P.up_trail;
+                    end
+                end
+                s.dn_down(i) = up;
+                if s.dn_stay(i), jt = min(jt, jc); end
             end
         else
             if nS >= 1 && jc == nS && (Rtd * pn)' * stairs.direction(:) > 0
@@ -408,6 +627,24 @@ for i = 1:4
                 % foothold fell on the first tread, the body rose 4 cm for it
                 % and stretched the leg to its stop (S17 down, seeds 16, 18, 19)
                 jt = 0;
+            end
+            if s.gait == 1 && P.dn_trail > 0 && (Rtd * pn)' * stairs.direction(:) > 0
+                % trot down: a trailing foot waits on its tread when the body lags. The footholds
+                % follow the plan, so with the body behind it the front feet came down almost under
+                % it, took nearly all the load (rear feet 10 to 30 N), the push downhill was gone
+                % and the body stopped (S17 down on the EKF, seeds 0, 13, 15, 16). Decided before liftoff,
+                % or in the swing when only then the edge comes within P.trot_leave_d
+                down = jt < jc && jt >= 1;
+                if ~inSwing || (down && ~s.dn_down(i))
+                    s.dn_stay(i) = false;
+                    if down
+                        aT = zoneMid(pxy, jt, stairs, mNos, P.m_riser);
+                        pBody = est.p_WB(1:2) + s.v_ref(1:2) * dtd;
+                        s.dn_stay(i) = (aT - pBody)' * stairs.direction(:) < P.dn_trail;
+                    end
+                end
+                s.dn_down(i) = down;
+                if s.dn_stay(i), jt = max(jt, jc); end
             end
             if s.gait == 1 && (Rtd * pn)' * stairs.direction(:) < 0
                 % trot down: a leading foot goes at most P.trot_dn_spread treads below
@@ -469,6 +706,16 @@ for i = 1:4
             end
             [zg, pxy] = stairTerrain(aim, stairs, mNos, P.m_riser, 0, s.z0);
         end
+        fromFloor = fwdBias > 0 && jc == 0 && jt >= 1;
+        if fwdBias > 0 && s.gait == 1 && nS >= 1 && jt == nS
+            % trot up: feet keep P.m_land_up from the last edge. Aimed 7 cm past it, the rear
+            % left foot touched down 3 to 5 cm from it, 50 ms early (S17 up, EKF)
+            uS = stairs.direction(:);
+            dE = pxy' * uS - 0.5 * (stairs.nosing(1:2, 1, nS) + stairs.nosing(1:2, 2, nS))' * uS;
+            if dE < P.m_land_up
+                [zg, pxy] = stairTerrain(pxy + (P.m_land_up - dE) * uS, stairs, mNos, P.m_riser, 0, s.z0);
+            end
+        end
         if fwdBias < 0 && s.gait == 1 && jc >= 1 && jt == 0 && P.dn_floor > 0
             % trot down: the step from the last tread onto the floor is at most P.dn_floor
             % long. A foot that had waited on the top landing caught up here in one swing
@@ -521,6 +768,17 @@ for i = 1:4
         % more than one step up or down: the foot goes back to where it stood
         pxy = s.lo_xy(:, i); zg = s.lo_z(i) - P.r_foot;
     end
+    if stairs.detected && stairs.n_steps >= 1 && stairZone(pxy, stairs) >= 1
+        % not past the side of the stairs: pushed with 200 N, the robot stepped 80 cm off
+        % the middle of a flight that ends at 60 cm, and fell
+        jS = min(stairZone(pxy, stairs), double(stairs.n_steps));
+        uS = stairs.direction(:); nL = [-uS(2); uS(1)];
+        b1 = nL' * stairs.nosing(1:2, 1, jS); b2 = nL' * stairs.nosing(1:2, 2, jS);
+        if abs(b2 - b1) > 0.6                          % wide enough to stand on: a real edge pair
+            at = nL' * pxy;
+            pxy = pxy + (min(max(at, min(b1, b2) + P.m_side), max(b1, b2) - P.m_side) - at) * nL;
+        end
+    end
     s.td_held(i) = inSwing;
     s.p_td(:, i) = [pxy; zg + P.r_foot];
     fh.p_touchdown(:, i) = [pxy; zg + P.r_foot];
@@ -530,6 +788,11 @@ for i = 1:4
     fh.t_liftoff(i) = s.t_lo(i);
     fh.t_touchdown(i) = s.t_td(i);
     fh.apex_h(i) = G.apex;
+    if s.gait == 1 && fromFloor
+        % trot onto the stairs: the longest steps of the climb. The foot skimmed the first
+        % tread at 3 to 4 m/s, 80 ms before landing, 1 to 4 cm past its edge (S17 up, EKF)
+        fh.apex_h(i) = P.apex_first;
+    end
     fh.swing_via(:, i) = fh.p_touchdown(:, i);
 end
 
@@ -632,6 +895,12 @@ function b = walkMode(m)
 b = m == MissionMode.WALK || m == MissionMode.APPROACH_PEDESTAL || m == MissionMode.CLIMB || m == MissionMode.DESCEND;
 end
 
+function d = travel(tr, v0, v, a)
+% Way covered in tr from speed v0, changing to v at acceleration a.
+ta = min(abs(v - v0) / a, tr);
+d = v0 * ta + 0.5 * sign(v - v0) * a * ta^2 + v * (tr - ta);
+end
+
 function [p, v] = shiftMove(p, v, goal, w, dt)
 % Critically damped motion to the goal, exact over dt: p and v stay consistent.
 e = p - goal; c = v + w * e; d = exp(-w * dt);
@@ -695,4 +964,8 @@ if tk < s.t0
 end
 tau = (tk - s.t0) / G.period + G.off(i);
 sw = (tau - floor(tau)) >= G.duty;
+end
+
+function y = inSwingNow(t, s, i)
+y = t >= s.t_lo(i) && t < s.t_td(i);
 end

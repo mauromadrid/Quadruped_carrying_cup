@@ -45,22 +45,39 @@ P.crawl_down.period = 3.2;  P.crawl_down.duty = 0.9;  P.crawl_down.shift_w = 7; 
 P.trot_dn_hold = true;                       % trot down: standing feet hold their ground height in the body height goal
 P.trot_leave_d = 0.10;                       % m, trot down: a trailing foot leaves the top landing once its foothold is this close to the edge
 P.dn_leave = 0.24;                           % m, trot down: the leading feet leave the top landing right foot first, for a tread at most this far ahead of its hip (0 = off)
+P.dn_lead = 0.075;                           % m, trot down: the speed on the top landing is adjusted so the right leading foot leaves it with the tread this far ahead of its hip (0 = off)
+P.dn_slow = 0.35;  P.dn_fast = 0.10;         % at most this share slower / faster for it
 P.dn_floor = 0.28;                           % m, trot down: longest step from the last tread onto the floor (0 = off; knee over its 14 rad/s limit above 0.32)
 P.m_land = 0.20;                             % m, trot down: feet on the top landing aimed this far from its edge (they land 7 to 9 cm past the aim)
+P.ref_side = 0.03;                           % m, trot up: the reference stays within this of the body sideways (0 = off)
 P.ref_lead_dn = 0;                           % m, trot down: reference at most this far ahead of the body along the flight (0 = off; 0.06 did not help, seed 2 fell)
+P.ref_lead_up = 0;                           % m, trot up: reference at most this far ahead of the body along the flight (0 = off; passing climbs lag up to 16 cm)
 P.dn_reach = 0;                              % m, trot down: a leading foot's next tread at most this far behind its hip, else it stays (0 = off: at 0.15 the body ran over the waiting feet and tipped, 61 deg)
+P.dn_trail = 0.08;                           % m, trot down: a trailing foot goes a tread down only if that lands it this far ahead of the measured body, else it waits one step (0 = off)
+P.up_trail = 0.04;                           % m, trot up: a rear foot goes up a tread only if that lands it this far behind the measured body, else it waits one step (0 = off;
+                                             % 16 passing EKF climbs: at least 6 cm behind, every climb that got stuck: 3 cm behind to 38 cm ahead)
 P.aim_dn_back = 0.04;                        % m, trot down: leading feet aimed this much up the tread
 P.trot_dn_spread = 99;                       % trot down: leading feet at most this many treads below the highest trailing foot
+P.up_lead = 0.13;                            % m, trot up: the approach speed is adjusted so the rear right foot takes the first tread this far ahead of its hip (0 = off)
+P.up_slow = 0.35;                            % at most this share slower for it
+P.up_fast = 0.10;                            % at most this share faster
+P.up_res = 0.05;                             % m, way kept in reserve when the touchdown is chosen: the body trails its plan by 5 to 8 cm
+P.up_more = 0.04;                            % m, trot up: that first step may be this much longer than P.trot_up_max
+P.up_ahead = 0.19;                           % m, trot up: a rear foot takes the first tread only when it lies at most this far ahead of its hip
+P.m_land_up = 0.12;                          % m, trot up: feet aimed at least this far past the last edge
+P.apex_first = 0.12;                         % m, trot up: swing height of the steps from the floor onto the stairs (the longest ones)
 P.trot_up_max = 0.36;                        % m, trot on stairs: longest swing that goes up a tread (stride 0.28)
 P.trot_st = P.trot;                          % trotting on stairs. 0.6 s cycles (0.30 s swings) rolled 30 deg about the
 P.trot_st.period = 0.6;                      % diagonal support line and fell (S17 up nominal, seed 3). Same 0.25 s swings with
 P.trot_st.duty = 1 - 0.25 / 0.6;             % 50 ms on four feet: a pair landing 30 ms late left none on the ground (seeds 6, 9);
                                              % 25 ms (0.55 s) fixed those but the nominal run and seed 1 stalled at the friction limit
 P.crawl_cup_up = P.crawl;                    % climbing with the cup: between the old 3.2 s and the 1.8 s cycle (spilled, mission seed 0)
-P.crawl_cup_up.period = 2.4;  P.crawl_cup_up.duty = 1 - 0.30 / 2.4;  P.crawl_cup_up.shift_w = 10;
+P.crawl_cup_up.period = 2.15;  P.crawl_cup_up.duty = 1 - 0.30 / 2.15;  P.crawl_cup_up.shift_w = 10;
 P.crawl_cup = P.crawl;
 P.crawl_cup.period = 3.6;  P.crawl_cup.duty = 1 - 0.50 / 3.6;  P.crawl_cup.shift_w = 7;
 P.k_goal = 1.0;                               % 1/s, speed per metre to the goal
+P.a_top = 0.4;                               % m/s^2, trot at the top of a climb: braking toward the goal
+P.k_top = 3.0;                               % 1/s, and speed per metre over the last few cm
 P.a_max = 0.5;                                % m/s^2
 P.scan_yaw = deg2rad(20);                     % scan body-yaw sweep amplitude (coverage study)
 P.scan_T = 5;                                 % s, its period
@@ -96,7 +113,27 @@ P.guard = struct( ...                         % rejection of impossible stair mo
     'dz_min', 0.04, ...                       % m, but at least this (few steps say little about the spread)
     'riser_max', 0.30);                       % m, foothold height change at most, until two steps are measured
 P.k_raibert = 0.2;                           % s, velocity-error foothold gain
+P.k_raib_trot = 0.12;                        % s, and for the trot with no stairs in sight: 0.2 fed a growing sway, 0.24 without the limit below made it worse
 P.v_err_max = 0.15;                          % m/s, velocity error used for footholds at most
+P.k_push = 0.22;                             % s, trot off the stairs, pushed: a foot lands this times the body's speed error at touchdown off its hip (0 = off)
+P.s2s = 1;                                   % flat trot, sideways: share of the step-to-step law below (0 = off, 1 = fully; then k_push acts along the way only)
+P.s2s_v = [0.7 1.1];                         % m/s, side speed up to which it acts fully, and from which not at all
+P.tau_roll = 3;                              % s, mean roll it measures against
+P.s2s_tau = [0.02 0.06 0.10 0.14 0.18 0.22]; % s before touchdown
+% gains on [body beside the line of the standing feet (m), side speed (m/s), roll (rad), roll rate (rad/s)]: the state at touchdown
+% predicted by a fit on 655 steps (R2 0.8 to 0.99), times the LQR gain of the step-to-step model (609 steps)
+P.s2s_G = [0.166 0.351 0.715 0.934 1.16 1.30; 0.286 0.490 0.392 0.529 0.444 0.355; 0.058 0.778 0.670 0.828 1.13 1.57; -0.123 -0.102 -0.074 0.027 0.020 -0.008];
+P.s2s_nom = [0.001 0.010 0.018 0.027 0.035 0.045; 0.033 0.019 0.013 0.011 -0.001 -0.024; -0.001 0 0 0.001 0.002 0.002; -0.040 -0.005 -0.025 -0.024 -0.009 -0.023];  % their values in undisturbed walking, FR + RL landing (mirrored for the others)
+P.v_push = [0.25 0.45];                      % m/s, speed error from which this acts, and from which it acts fully (normal walking: up to 0.20)
+P.v_push_max = 1.2;                          % m/s, speed error used for it at most
+P.reach_push = [0.30 0.30 0.06];             % m, furthest from the hip along and outward, and closest to the body's centre line
+P.tau_z0 = 0.3;                              % s, no stairs in sight: the ground height follows the standing feet this fast
+P.m_side = 0.02;                             % m, feet on the stairs stay this far inside the measured side edges (0.08 with v_lat_max 1.0: 300 N from the left fell again)
+P.push_travel = 0.38;                        % m, trot off the stairs: a swing moves its foot at most this far as seen from the body
+P.ref_push = 0.08;                           % m, the reference stays within this of the pushed body
+P.k_lat = 0.20;                              % s, trot up stairs: sideways, a foot lands this times the side speed at touchdown off its hip (0 = off, as along the way)
+P.a_lat = 11.4;                              % 1/s^2, side acceleration per metre off the line between the two standing feet (fit on 1000 trot steps)
+P.v_lat_max = 0.6;                           % m/s, side speed used for that at most
 P.t_start = 0.04;                             % s, first liftoff delay after a gait change
 P.never = 1e9;                                % liftoff time meaning "no step planned"
 % fun task L1 keep-up (keepUpPlan.m): blade home and strike targets

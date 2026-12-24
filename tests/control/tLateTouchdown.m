@@ -151,6 +151,81 @@ classdef tLateTouchdown < matlab.unittest.TestCase
             tc.verifyGreaterThan(f(3), 100);
         end
 
+        function footOnAnUnseenBoardStandsThere(tc)
+            % FL meets the ground 4 cm above its foothold, 60 ms before the planned touchdown
+            [P, s, in] = setup();
+            in.est.contact(2) = true;
+            [cmd, s] = step(s, 0.24, in, P);
+            tc.verifyTrue(s.early(2));
+            tc.verifyEqual(cmd.kp(4:6), P.kp_stance * ones(3, 1));
+            tc.verifyEqual(s.p_st(:, 2), in.est.p_feet(:, 2) - [0; 0; P.td_preload], 'AbsTol', 1e-12);
+            for t = 0.242:0.002:0.31, [cmd, s] = step(s, t, in, P); end       % and past the planned time
+            tc.verifyFalse(s.early(2)); tc.verifyFalse(s.wait(2));
+            tc.verifyEqual(s.p_st(3, 2), in.est.p_feet(3, 2) - P.td_preload, 'AbsTol', 1e-12);
+            tc.verifyEqual(cmd.kp(4:6), P.kp_stance * ones(3, 1));
+        end
+
+        function footThatOnlyBrushedABoardSwingsOn(tc)
+            % the contact at 0.2 s is gone 10 ms later: the foot must not hang there until
+            % the planned touchdown, nor get standing force in the air then
+            [P, s, in] = setup();
+            in.est.contact(2) = true;
+            [~, s] = step(s, 0.2, in, P);
+            tc.verifyTrue(s.early(2));
+            in.est.contact(2) = false;
+            for t = 0.202:0.002:0.214, [cmd, s] = step(s, t, in, P); end
+            tc.verifyFalse(s.early(2));
+            tc.verifyEqual(cmd.kp(4:6), P.kp_swing * ones(3, 1));
+            p = legFK(cmd.q_des(4:6), 2) + in.est.p_WB;
+            tc.verifyEqual(p, in.est.p_feet(:, 2), 'AbsTol', 0.02);              % no jump of the target
+            for t = 0.216:0.002:0.302, [cmd, s] = step(s, t, in, P); end
+            tc.verifyTrue(s.wait(2));                                            % and waits for the ground at the end
+            tc.verifyLessThan(max(abs(cmd.tau_ff(4:6))), 20);
+        end
+
+        function standingFootThatLosesTheGroundIsLowered(tc)
+            % FR slides off a board 5 cm high
+            [P, s, in] = setup();
+            in.est.contact(2) = true;
+            for t = 0.302:0.002:0.40, [~, s] = step(s, t, in, P); end
+            in.est.contact(1) = false; s.p_tgt(3, 1) = s.p_tgt(3, 1) - 0.05;
+            for t = 0.402:0.002:0.412, [c1, s] = step(s, t, in, P); end
+            tc.verifyTrue(s.wait(1));
+            for t = 0.414:0.002:0.46, [c2, s] = step(s, t, in, P); end
+            p1 = legFK(c1.q_des(1:3), 1); p2 = legFK(c2.q_des(1:3), 1);
+            tc.verifyEqual(p1, in.est.p_feet(:, 1) - in.est.p_WB, 'AbsTol', 5e-3);
+            tc.verifyEqual(p2(3) - p1(3), -P.v_lost * 0.048, 'AbsTol', 3e-3);
+            in.est.contact(1) = true;
+            [cmd, s] = step(s, 0.462, in, P);
+            tc.verifyFalse(s.wait(1));
+            tc.verifyEqual(cmd.kp(1:3), P.kp_stance * ones(3, 1));
+        end
+
+        function earlyContactOnStairsIsNotALanding(tc)
+            % step up by a riser: a toe that brushes the edge keeps swinging
+            [P, s, in] = setup();
+            s.p_lo(3, 2) = s.p_tgt(3, 2) - 0.17;
+            in.est.contact(2) = true;
+            [cmd, s] = step(s, 0.24, in, P);
+            tc.verifyFalse(s.early(2));
+            tc.verifyEqual(cmd.kp(4:6), P.kp_swing * ones(3, 1));
+        end
+
+        function trotIsDampedMoreThanTheCrawl(tc)
+            % body 0.1 m/s too fast to the left: braking force with the step times of each gait
+            [P, s, in] = setup();
+            in.est.contact(2) = true;
+            f = zeros(1, 3); T = [0.30 0.25 0.25]; half = [0.54 0.25 0.30];     % crawl, trot, trot on stairs
+            for j = 1:3
+                in.fh.t_liftoff = 9 + half(j) * [0; 1; 1; 0]; in.fh.t_touchdown = in.fh.t_liftoff + T(j);
+                in.est.v_WB = zeros(3, 1); W0 = wrench(step(s, 0.302, in, P), in, 1:4);
+                in.est.v_WB = [0; 0.1; 0]; W1 = wrench(step(s, 0.302, in, P), in, 1:4);
+                f(j) = W0(2) - W1(2);
+            end
+            tc.verifyEqual(f(2) / f(1), P.qp.Kd_pos_trot(2) / P.qp.Kd_pos(2), 'RelTol', 0.15);
+            tc.verifyEqual(f(3), f(1), 'RelTol', 0.01);
+        end
+
         function baselineDIsUnchanged(tc)
             tc.verifyEqual(controlDParams().td_wait, 0);
             tc.verifyFalse(controlDParams().stance_meas);

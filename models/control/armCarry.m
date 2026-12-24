@@ -1,4 +1,4 @@
-function [cmd, sc] = armCarry(sc, t, cmd, est, ee, A, dt, fh)
+function [cmd, sc] = armCarry(sc, t, cmd, est, ee, A, dt, fh, slosh_rate)
 %ARMCARRY Arm command that holds the cup on its world-frame path (CARRY_CUP).
 %   The planner's cup pose and twist (ee, 50 Hz) are extrapolated to t, then
 %   turned into joint targets by inverse kinematics from the measured base
@@ -13,16 +13,26 @@ function [cmd, sc] = armCarry(sc, t, cmd, est, ee, A, dt, fh)
 %   The torque the PD gave just before is held meanwhile: without it the
 %   joints fell behind (wrist 49 mrad) and snapped back with the stiffness,
 %   which tilted the cup's specific force by 17 deg.
+%   The base pose used here is smoothed (C.tau_base): the EKF's position and
+%   angles jitter by tenths of a mm at 5 to 12 Hz while trotting, the hand
+%   followed them and shook the cup with up to 1 m/s^2.
+%   slosh_rate (optional, [2x1] rad/s, CupStateBus): the hand moves a few mm
+%   against the estimated swing of the water, like a damper: hand acceleration
+%   2 C.zeta_w g / C.wn_w times the swing rate, high-passed (C.w_wash) so that
+%   the hand returns to its path.
 %   sc: armTaskInit().carry; A: armTaskParams().
 %#codegen
 C = A.carry;
 qa = est.q(13:18);
-RB = quatToR(est.q_WB);
 if ~sc.active
     sc.q = qa; sc.qd = zeros(6, 1); sc.qdd = zeros(6, 1); sc.aB = zeros(3, 1);
     sc.w = est.w_B(:); sc.al = zeros(3, 1); sc.tau_pd = zeros(6, 1);
     sc.p = ee.p(:); sc.te = t;
+    sc.pB = est.p_WB(:); sc.qB = est.q_WB(:);
+    sc.pw = zeros(3, 1); sc.vw = zeros(3, 1);
 end
+[sc.pB, sc.qB] = smoothBase(sc.pB, sc.qB, est, dt, C.tau_base);
+RB = quatToR(sc.qB);
 fresh = any(ee.p(:) ~= sc.p) && sc.active;
 if any(ee.p(:) ~= sc.p)
     sc.p = ee.p(:); sc.te = t;               % new planner sample
@@ -49,8 +59,18 @@ wW = wW + b * sc.ow;
 th = b * sc.oth;
 RW = (eye(3) + [0 -th(3) th(2); th(3) 0 -th(1); -th(2) th(1) 0]) * RW;
 sc.pr = pW; sc.vr = vW; sc.wr = wW; sc.Rr = RW;
+if nargin > 8 && C.zeta_w > 0
+    [~, RT] = armFk(qa, A.tcp);
+    Rc = RB * RT;                            % cup axes, W
+    a = 2 * C.zeta_w * 9.81 / C.wn_w * (Rc(:, 2) * slosh_rate(1) - Rc(:, 1) * slosh_rate(2));
+    a = [a(1:2); 0] * min(1, C.a_wmax / max(norm(a(1:2)), 1e-9));
+    sc.vw = sc.vw + (a - 2 * 0.7 * C.w_wash * sc.vw - C.w_wash^2 * sc.pw) * dt;
+    sc.pw = sc.pw + sc.vw * dt;
+    pW = pW + sc.pw;
+    vW = vW + sc.vw;
+end
 % cup pose and twist relative to the moving base, base frame
-pD = RB' * (pW - est.p_WB(:));
+pD = RB' * (pW - sc.pB);
 RD = RB' * RW;
 vD = RB' * (vW - est.v_WB(:)) - cross(est.w_B(:), pD);
 wD = RB' * wW - est.w_B(:);
@@ -107,4 +127,23 @@ end
 cmd.tau_ff(13:18) = (1 - g) * sc.tau_pd + C.k_dyn * ((M + diag(A.rotor)) * sc.qdd + B * [RB' * sc.aB; sc.al]) ...
     + B * [RB' * [0; 0; 9.81]; zeros(3, 1)] ...
     + A.b_visc .* qd + A.tau_coul .* tanh(qd / C.w_coul);
+end
+
+function [p, q] = smoothBase(p, q, est, dt, tau)
+% Base pose from the integrated velocity and gyro, pulled to the estimate with time constant tau.
+if tau <= dt
+    p = est.p_WB(:); q = est.q_WB(:);
+    return
+end
+k = dt / tau;
+p = p + est.v_WB(:) * dt;
+p = p + k * (est.p_WB(:) - p);
+w = est.w_B(:) * dt / 2;
+q = q + [-q(2:4)' * w; q(1) * w + cross(q(2:4), w)];
+qe = est.q_WB(:);
+if q' * qe < 0
+    qe = -qe;                                % q and -q are the same rotation
+end
+q = q + k * (qe - q);
+q = q / norm(q);
 end

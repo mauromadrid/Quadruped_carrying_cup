@@ -10,6 +10,7 @@ map = {'TestInputs', 'testInputs'; 'Plant', 'plant'; 'StateSource', 'stateSource
        'Perception', 'perception'; 'Mission', 'mission'; 'Planning', 'planning'; ...
        'RLResidual', 'rl'; 'Control', 'controller'};
 in = Simulink.SimulationInput(model);
+if isfield(cfg, 'push') && ~isempty(cfg.push), cfg.testInputs = 'REAL'; end
 for k = 1:size(map, 1)
     in = in.setBlockParameter([model '/' map{k, 1}], 'LabelModeActiveChoice', cfg.(map{k, 2}));
 end
@@ -17,6 +18,11 @@ scn = makeScenario(cfg);
 testInputs = struct('STUB', 'test_inputs_stub', 'REAL', 'test_inputs');
 load_system(testInputs.(cfg.testInputs));
 in = in.setVariable('S_scenario', scn, 'Workspace', testInputs.(cfg.testInputs));
+if isfield(cfg, 'push') && ~isempty(cfg.push)
+    assert(size(cfg.push, 2) == 8 && size(cfg.push, 1) <= 10, 'cfg.push: up to 10 rows [t_start duration fx fy fz mx my mz]');
+    pushes = zeros(10, 8); pushes(1:size(cfg.push, 1), :) = cfg.push;
+    in = in.setVariable('S_push', pushes, 'Workspace', testInputs.(cfg.testInputs));
+end
 if strcmp(cfg.plant, 'SIM')
     blk = [model '/Plant/SIM'];
     in = in.setBlockParameter(blk, 'SimulationMode', cfg.plantMode);

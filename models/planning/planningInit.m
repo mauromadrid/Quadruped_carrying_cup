@@ -9,13 +9,19 @@ s.p_ref = zeros(3, 1);
 s.v_ref = zeros(3, 1);
 s.yaw = 0;
 s.yaw_rate = 0;
+s.roll_lp = 0;            % slow mean of the body roll (rad)
 s.z0 = 0;                 % flat ground height (feet at the start)
 s.z_td = zeros(1, 4);      % ground height of each leg's planned touchdown
 s.p_td = zeros(3, 4);       % planned touchdown, held during a swing on stairs
+s.dn_stay = false(4, 1);    % trot on stairs: a trailing foot waits on its tread this step
+s.dn_down = false(4, 1);    % its foothold was on the next tread one planner step ago
 s.td_held = false(4, 1);    % p_td(:, i) is held for the current swing
 s.lo_xy = zeros(2, 4);      % where each foot stood before its swing
+s.lo_rel = zeros(2, 4);     % the same, seen from the body
 s.lo_z = zeros(1, 4);       % its height there (foot centre)
 s.guard = stairGuardInit(); % last good stair model and the step heights measured so far
+s.t_up = 0;              % trot up: touchdown time of the rear right foot's first step onto the stairs (0 = not chosen)
+s.t_leave = 0;           % trot down: touchdown time of the rear right foot's first step off the top landing (0 = not chosen)
 s.pitch = 0;              % body pitch reference, positive nose up (stairs)
 s.t_scan = 0;            % time in the scan sweep
 s.scan_amp = 0;           % scan sweep amplitude, 0..1

@@ -28,13 +28,20 @@ C.k_pitch = 0.5;                          % at least 28 deg to every joint stop,
 C.kp = [250; 250; 250; 80; 50; 50];       % N m/rad
 C.kd = [24; 24; 24; 7; 3.4; 3.4];         % N m s/rad (twice this passed on more of the body's motion before
                                           % each landing on the descent: 36 instead of 22 deg)
-C.g_soft = 0.25;                          % share of kp and kd around a planned landing,
+C.g_soft = 1;                             % share of kp and kd around a planned landing,
 C.t_pre = 0.01; C.t_post = 0.06; C.t_ramp = 0.04;   % s, from t_pre before to t_post after it, then back up in t_ramp
 C.tau_hold = 0.01;                        % s, filter on the joint PD torque that is held while the PD is loose (0 = off)
 C.k_dyn = 0;                              % 0..1, feedforward of the base's acceleration (armCarry)
 C.t_blend = 0.02;                         % s, blending time of a new 50 Hz reference sample
 C.w_coul = 0.2;                           % rad/s, the friction feedforward reverses over this speed: at 0.05 its
                                           % sudden sign changes showed up as cup jolts
+C.tau_base = 0.3;                         % s, base pose for the arm: velocity and gyro integrated, pulled to the
+                                          % estimate this slowly (0 = estimate as it is), see armCarry
+C.zeta_w = 0.6;                           % damping ratio the hand adds to the water's swing (0 = off, the water's own is 0.02): replays of 6 trots
+                                          % over the boards, worst spill margin 0.09 without, 0.85 with it, 0.74 with C.wn_w 15 % wrong
+C.wn_w = 21.1;                            % rad/s, the water's first mode (3.4 Hz, estimationParams E.cup.wn)
+C.w_wash = 5;                             % rad/s, the hand goes back to its path this fast
+C.a_wmax = 4;                             % m/s^2, largest damping acceleration (9 mm at 3.4 Hz)
 C.l_wrist = 0.0492 + 0.051;               % m, joint 5 to gripperStator along the hand
 C.r_sing = 0.15; C.d_sing = 0.05;         % m, extra IK damping of joints 1 and 5 near the joint 1 axis
 C.qd_max = 3;                             % rad/s, target joint speed limit (Z1 joints: pi)

@@ -97,14 +97,20 @@ params.levels.waiter_fc = 15;                                                  %
 params.levels.cup_pos = struct('must', 0.05, 'should', 0.02);                       % CUP-06, m RMS
 
 % Environments (requirements 1.1): slope of the stair flight, rad
-params.env.names = {'FLAT', 'S17', 'S20', 'MISSION'};
-params.env.slope = [0, atan(0.17/0.28), atan(0.20/0.22), 0];
+params.env.names = {'FLAT', 'S17', 'S20', 'MISSION', 'ROUGH'};
+params.env.slope = [0, atan(0.17/0.28), atan(0.20/0.22), 0, 0];
 % Stair flights (requirements 1.1): straight flight along +x of W, first
 % riser at x_first, landings top and bottom; per-riser perturbations come
 % from ScenarioBus.riser_dh / tread_dd (set R).
-params.env.riser = [0, 0.17, 0.20, 0.17];      % m, nominal riser per env
-params.env.tread = [0, 0.28, 0.22, 0.28];      % m, nominal tread per env
-params.env.n_risers = [0, 6, 6, 6];
+params.env.riser = [0, 0.17, 0.20, 0.17, 0];      % m, nominal riser per env
+params.env.tread = [0, 0.28, 0.22, 0.28, 0];      % m, nominal tread per env
+params.env.n_risers = [0, 6, 6, 6, 0];
+% ROUGH: boards lying across the path, under the left, right or both feet.
+% ScenarioBus.riser_dh changes their heights (set R), tread_dd their lengths.
+params.env.board_x = 0.70 + 0.45 * (0:5);      % m, front edge of each board
+params.env.board_l = 0.30;                     % m, length along the path
+params.env.board_h = [0.03 0.05 0.02 0.06 0.04 0.03];   % m, height
+params.env.board_side = [1 -1 0 -1 1 0];       % 1 left, -1 right, 0 full width
 params.env.width = 1.2;                        % m
 params.env.landing = 1.5;                      % m, top landing depth
 params.env.x_first = 1.0;                      % m, first riser from the W origin (PLACEHOLDER for MISSION)

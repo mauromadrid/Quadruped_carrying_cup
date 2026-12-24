@@ -110,7 +110,7 @@ classdef tCupCarry < matlab.unittest.TestCase
 
         function jointsAreLooseAroundStepsOnly(tc)
             % landing planned at 1 s; afterwards the planner gives the next one
-            C = tc.A.carry; est = tc.est; est.q_WB = [1; 0; 0; 0]; est.p_WB = [0; 0; 0.55];
+            A = tc.A; A.carry.g_soft = 0.25; C = A.carry; est = tc.est; est.q_WB = [1; 0; 0; 0]; est.p_WB = [0; 0; 0.55];
             est.q(13:18) = tc.K.q_home(:);
             ee = stubData('EeRefBus'); ee.p = est.p_WB + tc.K.home(:); ee.q = [1; 0; 0; 0];
             cmd = stubData('ActuatorCmdBus');
@@ -118,7 +118,7 @@ classdef tCupCarry < matlab.unittest.TestCase
             t = (0.9:0.002:1.2)'; g = zeros(size(t));
             for k = 1:numel(t)
                 fh = struct('t_liftoff', 1e9 * ones(4, 1), 't_touchdown', [1 + 5 * (t(k) > 1); 1e9; 1e9; 1e9]);
-                [cmd, sc] = armCarry(sc, t(k), cmd, est, ee, tc.A, 0.002, fh);
+                [cmd, sc] = armCarry(sc, t(k), cmd, est, ee, A, 0.002, fh);
                 g(k) = cmd.kp(13) / C.kp(1);
                 tc.verifyEqual(cmd.kd(13:18), g(k) * C.kd, 'AbsTol', 1e-9);
             end
@@ -143,6 +143,7 @@ classdef tCupCarry < matlab.unittest.TestCase
         function looseJointsKeepTheTorqueTheyHeld(tc)
             % joints 30 mrad behind their targets: the torque must not drop
             % when the gains do, nor jump when they come back
+            A = tc.A; A.carry.g_soft = 0.25;
             est = tc.est; est.q_WB = [1; 0; 0; 0]; est.p_WB = [0; 0; 0.55];
             est.v_WB = zeros(3, 1); est.w_B = zeros(3, 1); est.a_WB = zeros(3, 1);
             est.q(13:18) = tc.K.q_home(:); est.qd(13:18) = 0;
@@ -154,12 +155,12 @@ classdef tCupCarry < matlab.unittest.TestCase
             fh = struct('t_liftoff', 1e9 * ones(4, 1), 't_touchdown', [1; 1e9; 1e9; 1e9]);
             for k = 1:numel(t)
                 if k == 2, est.q(13:18) = tc.K.q_home(:) - 0.03; end
-                [cmd, sc] = armCarry(sc, t(k), cmd, est, ee, tc.A, 0.002, fh);
+                [cmd, sc] = armCarry(sc, t(k), cmd, est, ee, A, 0.002, fh);
                 u(k, :) = cmd.tau_ff(13:18) + cmd.kp(13:18) .* (cmd.q_des(13:18) - est.q(13:18)) + cmd.kd(13:18) .* cmd.qd_des(13:18);
                 g(k) = cmd.kp(13) / tc.A.carry.kp(1);
             end
             w = t > 0.97;
-            tc.verifyEqual(min(g(w)), tc.A.carry.g_soft, 'AbsTol', 1e-9);
+            tc.verifyEqual(min(g(w)), A.carry.g_soft, 'AbsTol', 1e-9);
             tc.verifyLessThan(max(u(w, :)) - min(u(w, :)), 0.05);
         end
 
@@ -180,6 +181,73 @@ classdef tCupCarry < matlab.unittest.TestCase
             end
             tc.verifyLessThan(max(abs(diff(qd(:, 40:75), 1, 2)), [], 'all'), 0.03);
             tc.verifyGreaterThan(max(abs(qd(:, 65))), 0.05);      % and the new rate is reached
+        end
+
+        function jitterInTheEstimatedPoseStaysOutOfTheCup(tc)
+            % half a mm and 1 mrad at 8 Hz in the estimate only: the base stands still
+            est0 = tc.est; est0.q_WB = [1; 0; 0; 0]; est0.p_WB = [0; 0; 0.55];
+            est0.v_WB = zeros(3, 1); est0.w_B = zeros(3, 1); est0.a_WB = zeros(3, 1);
+            est0.q(13:18) = tc.K.q_home(:); est0.qd(13:18) = 0;
+            [p0, R0] = armFk(est0.q(13:18));
+            ee = stubData('EeRefBus'); ee.p = est0.p_WB(:) + p0; ee.q = rotToQuat(R0);
+            ee.twist = zeros(6, 1); ee.acc = zeros(size(ee.acc));
+            sway = zeros(1, 2); tau = [0 tc.A.carry.tau_base];
+            for j = 1:2
+                A = tc.A; A.carry.tau_base = tau(j);
+                cmd = stubData('ActuatorCmdBus'); sc = armTaskInit(); sc = sc.carry; p = zeros(3, 1000);
+                for k = 1:1000
+                    t = (k - 1) * 0.002; s = sin(2 * pi * 8 * t); est = est0;
+                    est.p_WB = est0.p_WB + 5e-4 * s; est.q_WB = [1; 5e-4 * s; 5e-4 * s; 0];
+                    [cmd, sc] = armCarry(sc, t, cmd, est, ee, A, 0.002);
+                    p(:, k) = armFk(cmd.q_des(13:18));
+                end
+                sway(j) = max(std(p(:, 501:end), 0, 2));
+            end
+            tc.verifyLessThan(sway(2), 0.15 * sway(1));
+        end
+
+        function handDampsTheSwingOfTheWater(tc)
+            % water swinging in both directions, base still, hand exactly where it is
+            % commanded: a fifth or less left after 0.6 s, also with the frequency 15 % off; without
+            % the damping most of it is left. The hand moves less than 2 cm.
+            est0 = tc.est; est0.q_WB = [1; 0; 0; 0]; est0.p_WB = [0; 0; 0.55];
+            est0.v_WB = zeros(3, 1); est0.w_B = zeros(3, 1); est0.a_WB = zeros(3, 1);
+            q0 = tc.K.q_home(:); [p0, R0] = armFk(q0); dt = 1e-3;
+            ee = stubData('EeRefBus'); ee.p = est0.p_WB(:) + p0; ee.q = rotToQuat(R0);
+            ee.twist = zeros(6, 1); ee.acc = zeros(size(ee.acc)); fh = struct('t_touchdown', 1e9 * ones(4, 1));
+            wn = 21.1 * [1 0.85 1.15 1]; ze = [0.6 0.6 0.6 0] * (tc.A.carry.zeta_w / 0.6); left = zeros(1, 4); far = left;
+            for j = 1:4
+                A = tc.A; A.carry.zeta_w = ze(j);
+                cmd = stubData('ActuatorCmdBus'); sc = armTaskInit(); sc = sc.carry;
+                est = est0; est.q(13:18) = q0; x = [0.2; 0.15; 0; 0]; v = zeros(3, 1); p = p0;
+                for k = 1:900
+                    [cmd, sc] = armCarry(sc, k * dt, cmd, est, ee, A, dt, fh, x(3:4));
+                    est.q(13:18) = est.q(13:18) + cmd.qd_des(13:18) * dt + 0.05 * (cmd.q_des(13:18) - est.q(13:18));
+                    pn = armFk(est.q(13:18)); vn = (pn - p) / dt; a = (vn - v) / dt; p = pn; v = vn;
+                    x(3:4) = x(3:4) + dt * (-wn(j)^2 * (x(1:2) - [-a(2); a(1)] / 9.81) - 0.04 * wn(j) * x(3:4));
+                    x(1:2) = x(1:2) + dt * x(3:4);
+                    if k > 600, left(j) = max(left(j), norm(x(1:2)) / 0.25); end
+                    far(j) = max(far(j), norm(p - p0));
+                end
+            end
+            tc.verifyLessThan(left(1:3), 0.2);
+            tc.verifyGreaterThan(left(4), 0.5);
+            tc.verifyLessThan(far, 0.02);
+        end
+
+        function smoothedBaseFollowsARealTurn(tc)
+            % yaw at 0.5 rad/s with 1 m/s: the smoothed pose does not fall behind
+            est = tc.est; est.a_WB = zeros(3, 1); est.w_B = [0; 0; 0.5]; est.v_WB = [1; 0; 0];
+            ee = stubData('EeRefBus'); cmd = stubData('ActuatorCmdBus'); sc = armTaskInit(); sc = sc.carry;
+            est.q(13:18) = tc.K.q_home(:);
+            for k = 1:1000
+                t = (k - 1) * 0.002;
+                est.p_WB = [t; 0; 0.55]; est.q_WB = [cos(t / 4); 0; 0; sin(t / 4)];
+                ee.p = est.p_WB + quatToR(est.q_WB) * [0.6; 0; 0.5]; ee.q = [1; 0; 0; 0];
+                [cmd, sc] = armCarry(sc, t, cmd, est, ee, tc.A, 0.002);
+            end
+            tc.verifyEqual(sc.pB, est.p_WB, 'AbsTol', 3e-3);
+            tc.verifyEqual(sc.qB, est.q_WB, 'AbsTol', 1e-3);
         end
 
         function baseCouplingMatchesTheRobotModel(tc)

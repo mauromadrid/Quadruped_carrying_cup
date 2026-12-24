@@ -30,5 +30,6 @@ cfg.plantMode = 'Accelerator';   % compiled plant, about 4x faster (first build 
 cfg.stopOnFall = true;     % end the run at the first fall (plant SIM); false to watch it
 cfg.seed     = 0;          % 0 nominal (set N), 1..20 randomised (set R), see makeScenario
 cfg.scenario = struct();   % ScenarioBus fields to override, e.g. struct('mu', 0.4)
+cfg.push = zeros(0, 8);     % pushes on the trunk, one per row: [t_start duration fx fy fz mx my mz] (s, N, Nm, world axes; uses test inputs REAL)
 cfg.stopTime = 1;          % s
 end
