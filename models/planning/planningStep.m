@@ -265,6 +265,28 @@ if catchPush
             s.p_ref(1:2) = s.p_ref(1:2) + wPush * (1 - P.ref_push / nd) * d;
         end
     end
+elseif s.gait == 1 && P.ref_push_st > 0 && stairs.detected
+    % pushed sideways on the flight: the path moves over with the body. Held to the old one, the
+    % body came back at 1 m/s and tipped over the other way 1.5 s after the push (300 N)
+    eS = [-stairs.direction(2); stairs.direction(1)];
+    dS = eS' * (est.p_WB(1:2) - s.p_ref(1:2));
+    s.p_ref(1:2) = s.p_ref(1:2) + eS * (dS - min(max(dS, -P.ref_push_st), P.ref_push_st));
+end
+if s.gait == 1 && P.ref_edge > 0 && stairs.detected && stairs.n_steps >= 1 && onFlight(s.p_ref(1:2), stairs, P.stair_reach)
+    % the path itself stays away from the open sides of the stairs: following the body
+    % without a limit it went over the edge with it (300 N, 1.5 s after the push)
+    % Sides: the widest seen. The lidar sometimes sees only a part (0.65 m of 1.07 m, for
+    % 0.1 s); the path then jumped by 21 cm and the body rolled 11 deg (S17 up, EKF, seed 5)
+    eW = [-stairs.direction(2); stairs.direction(1)] / max(norm(stairs.direction), 1e-6);
+    wA = eW' * stairs.nosing(1:2, 1, 1); wB = eW' * stairs.nosing(1:2, 2, 1);
+    w = eW' * s.p_ref(1:2);
+    if s.edge_lo > s.edge_hi, s.edge_w = w; end
+    s.edge_lo = min(s.edge_lo, min(wA, wB)); s.edge_hi = max(s.edge_hi, max(wA, wB));
+    mid = 0.5 * (s.edge_lo + s.edge_hi); lim = max(0.5 * (s.edge_hi - s.edge_lo) - P.ref_edge, 0);
+    % never further out than the limit, or than it was if the limit moved in: then it comes back slowly
+    hi = max(mid + lim, s.edge_w - P.ref_edge_v * dt); lo = min(mid - lim, s.edge_w + P.ref_edge_v * dt);
+    s.edge_w = min(max(w, lo), hi);
+    s.p_ref(1:2) = s.p_ref(1:2) + eW * (s.edge_w - w);
 end
 % ground under the four nominal feet (stair model): body height above their
 % mean, pitch a share P.pitch_gain of the slope front to rear (positive =
@@ -491,7 +513,8 @@ for i = 1:4
         cap(2) = side * min(max(side * cap(2), P.reach_push(3) - abs(P.p_nom(2, i))), P.reach_push(2));
         step = (1 - wPush) * step + wPush * (Rtd * cap);
     end
-    if s.gait == 1 && P.s2s > 0 && ~stairs.detected && inSwingNow(t, s, i)
+    onDn = stairs.detected && fwdBias < 0 && P.s2s_dn > 0;      % trot backwards down the stairs: the same law with its own fit
+    if s.gait == 1 && (P.s2s > 0 && ~stairs.detected || onDn) && inSwingNow(t, s, i)
         % flat trot, sideways: footholds from a step-to-step model fitted to simulated runs.
         % The speed alone says too little: a roll and a roll rate left over from the last step
         % become side speed in the next one. With the laws above the feet answered them with
@@ -512,11 +535,27 @@ for i = 1:4
             end
             dx = [off; vL; rollNow - s.roll_lp; est.w_B(1)] - x0;
             side = sign(P.p_nom(2, i));
-            out = side * (g' * dx - vL * dtd);         % the body's way until touchdown is in g and in pb
+            sh = g' * dx;
+            if onDn
+                % down the stairs the treads fix where the feet land along the flight. A foot further out then
+                % also turns the line between the standing feet, and the body falls to its side of it: along
+                % the stairs too. With the law above it stopped 30 cm behind its path and fell. So this fit
+                % has the lag and the speed along the stairs in it, with the sign of the diagonal
+                tau = min(max(dtd, P.s2s_tau_dn(1)), P.s2s_tau_dn(end));
+                zD = [sg * [off; vL; rollNow - s.roll_lp; est.w_B(1)]; [cy sy] * (est.p_WB(1:2) - s.p_ref(1:2)); ...
+                    [cy sy] * (est.v_WB(1:2) - s.v_ref(1:2))];
+                sh = 0;
+                for k = 1:6
+                    sh = sh + sg * interp1(P.s2s_tau_dn, P.s2s_G_dn(k, :), tau) * (zD(k) - interp1(P.s2s_tau_dn, P.s2s_nom_dn(k, :), tau));
+                end
+            end
+            out = side * (sh - vL * dtd);              % the body's way until touchdown is in g and in pb
             out = side * min(max(out, P.reach_push(3) - abs(P.p_nom(2, i))), P.reach_push(2));
+            if onDn, out = min(max(out, -P.s2s_cap_dn), P.s2s_cap_dn); end
             nL = Rtd(:, 2);
             % fitted on side speeds up to 0.6 m/s; a push of 800 N gives 2 m/s: there the law above
             wS = P.s2s * min(max((P.s2s_v(2) - abs(vL)) / (P.s2s_v(2) - P.s2s_v(1)), 0), 1);
+            if onDn, wS = P.s2s_dn; end                % no better law to hand over to on the stairs
             step = step + wS * nL * (out - nL' * step);
         end
     end
@@ -635,12 +674,16 @@ for i = 1:4
                 % and the body stopped (S17 down on the EKF, seeds 0, 13, 15, 16). Decided before liftoff,
                 % or in the swing when only then the edge comes within P.trot_leave_d
                 down = jt < jc && jt >= 1;
-                if ~inSwing || (down && ~s.dn_down(i))
+                vSide = abs([-stairs.direction(2), stairs.direction(1)] * est.v_WB(1:2));
+                % pushed sideways just after liftoff: the foot may still go back to its tread
+                late = down && inSwing && ~s.dn_stay(i) && P.dn_trail_v > 0 && vSide > P.v_push(1) && t - s.t_lo(i) < P.dn_change_t;
+                if ~inSwing || (down && ~s.dn_down(i)) || late
                     s.dn_stay(i) = false;
                     if down
                         aT = zoneMid(pxy, jt, stairs, mNos, P.m_riser);
                         pBody = est.p_WB(1:2) + s.v_ref(1:2) * dtd;
-                        s.dn_stay(i) = (aT - pBody)' * stairs.direction(:) < P.dn_trail;
+                        s.dn_stay(i) = (aT - pBody)' * stairs.direction(:) < P.dn_trail + P.dn_trail_v * max(vSide - 0.1, 0);
+                        if late && s.dn_stay(i), s.td_held(i) = false; end
                     end
                 end
                 s.dn_down(i) = down;

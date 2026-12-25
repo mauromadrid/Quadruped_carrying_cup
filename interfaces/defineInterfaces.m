@@ -401,6 +401,9 @@ set_param(cs, 'SolverType', 'Variable-step');
 set_param(cs, 'Solver', 'VariableStepAuto');
 set_param(cs, 'MaxStep', '1e-3');
 set_param(cs, 'StopTime', '1');
+% optimised simulation code: without it Simulink reported solve times 5 times too long (NFR-04)
+set_param(cs, 'SimCompilerOptimization', 'on');
+set_param(cs, 'BuildConfiguration', 'Faster Runs');
 set_param(cs, 'SignalLogging', 'on');
 set_param(cs, 'SignalLoggingName', 'logsout');
 set_param(cs, 'SaveFormat', 'Dataset');

@@ -50,17 +50,21 @@ P.kd_swing_dn = [5; 10; 10];       % more damping at thigh and calf
 M.n = 10;                          % horizon steps used (<= N_MPC)
 M.dt = 0.03;                       % s, = DT_MPC (planner's x_ref spacing)
 M.lead = 1;                        % the plan is 20 ms old and the MPC's answer comes 10 ms later: use it one 30 ms step ahead
-M.blk = 2;                         % forces held over this many steps (move blocking)
-M.n_ia = 5 * 4 * M.n / M.blk;      % constraints (warm start size)
+M.blk = [1 1 2 2 2 2];             % steps over which each block of forces is held (move blocking; sum = M.n)
+M.n_ia = 5 * 4 * numel(M.blk);     % constraints (warm start size)
 M.m = m;
 M.I_B = I_B;                       % kg m^2, about the CoM, body axes, stand posture
 M.g = 9.81;
 M.mu = 0.4;
+M.k_arm = 1;                       % share of the torque that comes from the body moving over its feet (0 = left out)
 M.fz_max = 900;                    % N per foot
 % weights on [rpy; p; omega; v] (Di Carlo 2018 style, scaled to 80 kg)
 M.Q = [120; 40; 10; 20; 60; 80; 1; 1; 0.5; 2; 2; 1];   % roll and lateral raised for the crawl (S17 rolled 12 deg)
+M.tube_t = 50;                     % N per foot, reserve to the friction limit for later corrections (0 = off)
+M.tube_z = 120;                     % N per foot, the same to fz_max
+M.tube_grow = [0 0.4 0.7 1 1 1];   % share of it per block of M.blk
+M.f_ref = 1;                       % share of the weight the force cost counts from (0 = from zero force)
 M.R = 1e-5;
-M.R_swing = 1;                      % penalty holding swinging feet's forces at ~0
 M.max_iter = 200;
 P.mpc = M;
 P.com_B = comB;                    % m, CoM in the base frame (stand posture)

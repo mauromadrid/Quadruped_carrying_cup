@@ -9,6 +9,8 @@ s.p_ref = zeros(3, 1);
 s.v_ref = zeros(3, 1);
 s.yaw = 0;
 s.yaw_rate = 0;
+s.edge_lo = inf; s.edge_hi = -inf;   % sides of the stairs, the widest seen so far
+s.edge_w = 0;                        % where the path was across them in the last step
 s.roll_lp = 0;            % slow mean of the body roll (rad)
 s.z0 = 0;                 % flat ground height (feet at the start)
 s.z_td = zeros(1, 4);      % ground height of each leg's planned touchdown

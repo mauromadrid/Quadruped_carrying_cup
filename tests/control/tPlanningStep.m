@@ -250,16 +250,17 @@ classdef tPlanningStep < matlab.unittest.TestCase
         function trotRearFootWaitsForALaggingBodyUphill(tc)
             % a rear foot landed under a body that lags cannot push it uphill: it stopped and
             % fell back (S17 up, 100 N push to the right). lag grows to 18 cm on the flight.
-            Poff = tc.P; Poff.up_trail = 0; on = []; off = []; zOn = [];
+            % The path does not wait here (ref_lead_up): this body is placed behind the path, both would stand still.
+            Pon = tc.P; Pon.ref_lead_up = 0; Poff = Pon; Poff.up_trail = 0; on = []; off = []; zOn = [];
             for dx = 0:0.05:0.25
                 off(end + 1) = trotClimb(tc, Poff, dx, 0.18); %#ok<AGROW>
-                [on(end + 1), zOn(end + 1)] = trotClimb(tc, tc.P, dx, 0.18); %#ok<AGROW>
+                [on(end + 1), zOn(end + 1)] = trotClimb(tc, Pon, dx, 0.18); %#ok<AGROW>
             end
             tc.log(1, sprintf('rear foot behind the body (cm), off: %s | on: %s', mat2str(100 * off, 3), mat2str(100 * on, 3)));
             tc.verifyLessThan(min(off), 0.02);                     % the rule is needed
             tc.verifyGreaterThan(min(on), tc.P.up_trail - 0.02);
             tc.verifyGreaterThan(min(zOn), 0.95);                  % and all feet reach the top
-            on = trotClimb(tc, tc.P, 0, 0.05); off = trotClimb(tc, Poff, 0, 0.05);
+            Poff = tc.P; Poff.up_trail = 0; on = trotClimb(tc, tc.P, 0, 0.05); off = trotClimb(tc, Poff, 0, 0.05);
             tc.verifyEqual(on, off);                               % nothing changes in a normal climb
         end
 
@@ -383,6 +384,52 @@ classdef tPlanningStep < matlab.unittest.TestCase
             end
         end
 
+        function pathWaitsForAStuckBodyUphill(tc)
+            % pushed with 300 N the body stopped on the climb, the path ran on up to 1 m ahead and
+            % the front feet landed where they carried nothing
+            st = tc.stairs; st.detected = true; st.n_steps = int32(6); st.direction = [1; 0]; st.landing_z = [0; 1.02];
+            P = tc.P; m = tc.mission; m.gait = GaitType.TROT; m.goal_pose = [3; 0; P.h_stand; 0]; st.tread_d(1:5) = 0.28;
+            for i = 1:6
+                st.riser_h(i) = 0.17;
+                st.nosing(:, 1, i) = [0.3 + 0.28 * (i - 1); -0.53; 0.17 * i];
+                st.nosing(:, 2, i) = [0.3 + 0.28 * (i - 1); 0.54; 0.17 * i];
+            end
+            s = planningInit(); e = tc.est; lead = 0;
+            for k = 1:round(4 / P.dt)
+                t = (k - 1) * P.dt;
+                if s.init && t < 2, e.p_WB = s.p_ref; e.com_W = e.p_WB; end      % follows, then stuck from 2 s on
+                [~, ~, b, ~, ~, s] = planningStep(s, t, e, m, st, P);
+                if t > 2, lead = max(lead, b.p_now(1) - e.p_WB(1)); end
+            end
+            tc.verifyLessThan(lead, P.ref_lead_up + 0.02);
+        end
+
+        function pathIgnoresAPartialViewOfTheStairs(tc)
+            % the lidar saw 0.65 m of the 1.07 m for 0.1 s: the path jumped by 21 cm, away from an
+            % edge that is not there (S17 up, EKF, seed 5). The real edge still holds it back
+            st = tc.stairs; st.detected = true; st.n_steps = int32(6); st.direction = [1; 0]; st.landing_z = [0; 1.02];
+            P = tc.P; m = tc.mission; m.gait = GaitType.TROT; m.goal_pose = [3; 0; P.h_stand; 0]; st.tread_d(1:5) = 0.28;
+            for yBody = [-0.11 -0.40]
+                s = planningInit(); e = tc.est; y = [];
+                for k = 1:round(3 / P.dt)
+                    t = (k - 1) * P.dt; lo = -0.53; if t > 2 && t < 2.1, lo = -0.22; end
+                    for i = 1:6
+                        st.riser_h(i) = 0.17;
+                        st.nosing(:, 1, i) = [0.3 + 0.28 * (i - 1); lo; 0.17 * i];
+                        st.nosing(:, 2, i) = [0.3 + 0.28 * (i - 1); 0.54; 0.17 * i];
+                    end
+                    if s.init, e.p_WB = s.p_ref; e.p_WB(2) = yBody * min(t, 1); e.com_W = e.p_WB; end
+                    [~, ~, b, ~, ~, s] = planningStep(s, t, e, m, st, P);
+                    y(end + 1) = b.p_now(2); %#ok<AGROW>
+                end
+                if yBody > -0.2
+                    tc.verifyLessThan(max(abs(diff(y(round(1.9 / P.dt):round(2.3 / P.dt))))), 0.01);
+                else
+                    tc.verifyGreaterThan(min(y), -0.53 + P.ref_edge - 0.01);   % the body does not drag it over the limit
+                end
+            end
+        end
+
         function trotStepsTowardThePush(tc)
             % 400 N for 0.2 s from the side: the feet landed in their usual places and it fell
             % (this law still acts along the way, and sideways once stairs are in sight)
@@ -407,8 +454,9 @@ classdef tPlanningStep < matlab.unittest.TestCase
         end
 
         function trotAnswersALeftoverRoll(tc)
-            % a roll left over from the last step becomes side speed in the next: the feet must
-            % step to that side too (the cup spilled 2 s after a 200 N push)
+            % the MPC takes a roll left over from the last step out itself (35 % is left after a step, 99 %
+            % before it knew the torque of a body beside its feet): the feet hardly answer it any more.
+            % With the old gains they overdid it and the cup emptied (300 N, flat, EKF)
             m = tc.mission; m.gait = GaitType.TROT; m.goal_pose = [5; 0; tc.P.h_stand; 0];
             Poff = tc.P; Poff.s2s = 0; Ps = {tc.P, Poff}; y = zeros(2, 3); roll = deg2rad([0 4 -4]);
             for c = 1:2
@@ -425,8 +473,8 @@ classdef tPlanningStep < matlab.unittest.TestCase
                     sw = find(~g.stance(:)); y(c, a) = mean(fh.p_touchdown(2, sw));
                 end
             end
-            tc.verifyGreaterThan(y(1, 2) - y(1, 1), 0.03);
-            tc.verifyLessThan(y(1, 3) - y(1, 1), -0.03);
+            tc.verifyLessThan(abs(y(1, 2:3) - y(1, 1)), 0.03);
+            tc.verifyEqual(y(1, 2) - y(1, 1), y(1, 1) - y(1, 3), 'AbsTol', 1e-3);   % the same to both sides
             tc.verifyEqual(y(2, 2:3), y(2, [1 1]), 'AbsTol', 1e-6);          % the old law does not see it
             % and at any speed to the side the body is pushed to, within the legs' reach
             P = tc.P;
@@ -441,7 +489,7 @@ classdef tPlanningStep < matlab.unittest.TestCase
                 end
                 for i = find(~g.stance(:))'
                     out = fh.p_touchdown(2, i) - e.p_WB(2) - v * (fh.t_touchdown(i) - t) - P.p_nom(2, i);
-                    tc.verifyGreaterThan(out * sign(v), 0.03); tc.verifyLessThan(abs(out), max(P.reach_push) + 0.01);
+                    tc.verifyGreaterThan(out * sign(v), min(0.04 * abs(v), 0.03)); tc.verifyLessThan(abs(out), max(P.reach_push) + 0.01);
                 end
             end
         end

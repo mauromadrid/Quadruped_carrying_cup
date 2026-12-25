@@ -26,7 +26,41 @@ classdef tControlW < matlab.unittest.TestCase
         end
     end
 
+    methods
+        function rMax = rollAfterPush(tc, M)
+            % body 0.10 m beside its reference, on four feet, forces of the MPC every 10 ms
+            n = M.n; dt = 0.01; xr = repmat([0; 0; 0; 0; 0; 0.546; zeros(6, 1)], 1, n);
+            feet = tc.rF + [0; 0; 0.546]; x = xr(:, 1); x(5) = 0.10; iA = false(M.n_ia, 1);
+            rF = repmat(tc.rF, 1, 1, n); rMax = 0;
+            for k = 1:60
+                [f, ~, ~, iA] = srbdMpc(x, xr, true(4, n), rF, iA, M);
+                tau = sum(cross(feet - x(4:6), f), 2);
+                x = x + dt * [x(7:9); x(10:12); M.I_B \ tau; sum(f, 2) / M.m - [0; 0; M.g]];
+                rMax = max(rMax, abs(x(1)));
+            end
+        end
+    end
+
     methods (Test)
+        function footSolverMatchesTheGeneralOne(tc)
+            % random QPs with 4 to 16 feet and many active limits, from a cold start
+            rng(3); mu = 0.4; o = mpcActiveSetOptions; settled = 0; N = 13;
+            for q = 1:N
+                nf = 4 + mod(q, 13); nv = 3 * nf; B = randn(12, nv); H = B' * B + eye(nv);
+                g = 60 * randn(nv, 1); g(3:3:end) = g(3:3:end) - 40; cap = 300 + 200 * rand(nf, 1); mt = 50 * rand(nf, 1);
+                A = zeros(5 * nf, nv); b = zeros(5 * nf, 1);
+                for f = 1:nf
+                    A(5 * f - 4:5 * f, 3 * f - 2:3 * f) = [0 0 1; 1 0 -mu; -1 0 -mu; 0 1 -mu; 0 -1 -mu]; b(5 * f - 4:5 * f) = [cap(f); -mt(f) * ones(4, 1)];
+                end
+                [u, ok] = footForceQp(H, g, cap, mt, mu, false(5, nf), 15); settled = settled + ok;
+                if ok
+                    [v, st] = mpcActiveSetSolver(H, g, A, b, zeros(0, nv), zeros(0, 1), false(5 * nf, 1), setfield(o, 'UseHessianAsInput', true)); %#ok<SFLD>
+                    tc.verifyGreaterThan(st, 0); tc.verifyEqual(u, v, 'AbsTol', 0.01); tc.verifyLessThanOrEqual(max(A * u - b), 1e-4);
+                end
+            end
+            tc.verifyEqual(settled, N);   % on badly conditioned problems it may not, then srbdMpc uses the general solver
+        end
+
         function standingCarriesTheWeight(tc)
             M = tc.P.mpc;
             [f, info] = tc.solveMpc(true(4, M.n), zeros(12, 1));
@@ -46,6 +80,34 @@ classdef tControlW < matlab.unittest.TestCase
             tc.verifyEqual(squeeze(fH(:, [1 4], :)), zeros(3, 2, size(fH, 3)));
             % on one diagonal the plan trades a little height for attitude
             tc.verifyEqual(sum(f(3, :)), M.m * M.g, 'RelTol', 0.10);
+        end
+
+        function laterForcesKeepTheReserve(tc)
+            % reserve for later corrections: none in the first block, full from the fourth on
+            M = tc.P.mpc; M.tube_t = 50; M.tube_z = 120; n = M.n;
+            xr = repmat([0; 0; 0; 0; 0; 0.546; zeros(6, 1)], 1, n); x0 = xr(:, 1); x0(11) = 1.2;
+            [~, fH, info] = srbdMpc(x0, xr, true(4, n), repmat(tc.rF, 1, 1, n), false(M.n_ia, 1), M);
+            tc.verifyGreaterThan(info.status, 0);
+            for j = 1:numel(M.blk)
+                room = M.mu * fH(3, :, j) - max(abs(fH(1:2, :, j)), [], 1);
+                tc.verifyGreaterThanOrEqual(room, M.tube_t * M.tube_grow(j) - 1e-4);
+                tc.verifyLessThanOrEqual(fH(3, :, j), M.fz_max - M.tube_z * M.tube_grow(j) + 1e-4);
+            end
+            tc.verifyLessThan(min(M.mu * fH(3, :, 1) - max(abs(fH(1:2, :, 1)), [], 1)), M.tube_t);   % the first one may use all of it
+        end
+
+        function bodyBesideItsReferenceStaysLevel(tc)
+            % The feet stay where they are when a push moves the body sideways, so the lever
+            % arms of the forces change. Without that in the model the MPC rolled the body
+            % over while it brought it back. Checked on a simulated rigid body in a trot.
+            M = tc.P.mpc;
+            roll = zeros(1, 2);
+            for c = 1:2
+                M.k_arm = c - 1;
+                roll(c) = tc.rollAfterPush(M);
+            end
+            tc.verifyLessThan(roll(2), 0.6 * roll(1));
+            tc.verifyLessThan(rad2deg(roll(2)), 6);
         end
 
         function forcesStayInTheFrictionCone(tc)

@@ -51,8 +51,10 @@ P.dn_floor = 0.28;                           % m, trot down: longest step from t
 P.m_land = 0.20;                             % m, trot down: feet on the top landing aimed this far from its edge (they land 7 to 9 cm past the aim)
 P.ref_side = 0.03;                           % m, trot up: the reference stays within this of the body sideways (0 = off)
 P.ref_lead_dn = 0;                           % m, trot down: reference at most this far ahead of the body along the flight (0 = off; 0.06 did not help, seed 2 fell)
-P.ref_lead_up = 0;                           % m, trot up: reference at most this far ahead of the body along the flight (0 = off; passing climbs lag up to 16 cm)
+P.ref_lead_up = 0.12;                       % m, trot up: reference at most this far ahead of the body along the flight (0 = off). Climbs without a push lag 5 to 7 cm; pushed ones got stuck while the path ran on up to 1 m
 P.dn_reach = 0;                              % m, trot down: a leading foot's next tread at most this far behind its hip, else it stays (0 = off: at 0.15 the body ran over the waiting feet and tipped, 61 deg)
+P.dn_change_t = 0.08;                       % s after liftoff, until when that decision can still change to waiting
+P.dn_trail_v = 0.5;                        % s, more of it when pushed sideways, times the side speed above 0.1 m/s: a push also slows the body down (0 = off)
 P.dn_trail = 0.08;                           % m, trot down: a trailing foot goes a tread down only if that lands it this far ahead of the measured body, else it waits one step (0 = off)
 P.up_trail = 0.04;                           % m, trot up: a rear foot goes up a tread only if that lands it this far behind the measured body, else it waits one step (0 = off;
                                              % 16 passing EKF climbs: at least 6 cm behind, every climb that got stuck: 3 cm behind to 38 cm ahead)
@@ -121,9 +123,16 @@ P.s2s_v = [0.7 1.1];                         % m/s, side speed up to which it ac
 P.tau_roll = 3;                              % s, mean roll it measures against
 P.s2s_tau = [0.02 0.06 0.10 0.14 0.18 0.22]; % s before touchdown
 % gains on [body beside the line of the standing feet (m), side speed (m/s), roll (rad), roll rate (rad/s)]: the state at touchdown
-% predicted by a fit on 655 steps (R2 0.8 to 0.99), times the LQR gain of the step-to-step model (609 steps)
-P.s2s_G = [0.166 0.351 0.715 0.934 1.16 1.30; 0.286 0.490 0.392 0.529 0.444 0.355; 0.058 0.778 0.670 0.828 1.13 1.57; -0.123 -0.102 -0.074 0.027 0.020 -0.008];
-P.s2s_nom = [0.001 0.010 0.018 0.027 0.035 0.045; 0.033 0.019 0.013 0.011 -0.001 -0.024; -0.001 0 0 0.001 0.002 0.002; -0.040 -0.005 -0.025 -0.024 -0.009 -0.023];  % their values in undisturbed walking, FR + RL landing (mirrored for the others)
+% predicted by a fit on 258 landings, times the LQR gain of the step-to-step model (238 steps), both from runs with M.k_arm = 1: fit again when the MPC changes
+P.s2s_G = [0.0226 0.152 0.316 0.447 0.601 0.766; 0.132 0.164 0.140 0.194 0.242 0.296; -0.409 -0.288 -0.235 -0.166 -0.218 0.342; -0.0262 -0.0206 -0.0208 -0.0113 -0.0355 -0.0269];
+P.s2s_nom = [-0.014 -0.005 0.004 0.012 0.021 0.030; -0.004 -0.010 -0.008 0.001 0 -0.006; 0.001 0.001 0.001 0.001 0.001 0.001; -0.007 -0.020 -0.005 0.025 -0.008 0.022];  % their values in undisturbed walking, FR + RL landing (mirrored for the others)
+% the same for the trot backwards down the stairs (0.6 s cycle), fitted on 482 steps, 120 of them from runs with side pushes of 100 and 200 N:
+% there the feet hardly answered the roll, 69 % of a sway was left after a step (30 % with the LQR gain, by the model)
+P.s2s_dn = 0;                                % share of it: off, tried and rejected (decisions.md, 2026-12-24)
+P.s2s_cap_dn = 0.12;                         % m, furthest from the usual place: a foot 19 cm further out stopped the body on the stairs
+P.s2s_tau_dn = [0.02 0.07 0.12 0.17 0.22 0.27];
+P.s2s_G_dn = [-0.0163 0.0937 0.191 0.00561 0.0547 0.379; 0.509 0.525 0.541 0.712 0.518 0.372; -0.14 0.0446 0.276 0.266 0.178 0.134; 0.00268 -0.026 -0.0232 0.0401 0.00056 -0.154; 0.521 0.326 -0.119 -0.682 -0.57 -0.0271; 0.334 0.366 0.358 0.0635 -0.338 -0.341];
+P.s2s_nom_dn = [0.009 -0.0046 -0.018 -0.03 -0.042 -0.056; -0.019 -0.0036 0.002 -0.0034 -0.0018 0.012; 0.0006 0.0003 0.0031 0.0047 0.0032 0.0001; -0.025 0.032 -0.048 0.019 0.059 0.036; 0.016 0.014 0.019 0.013 0.015 0.011; -0.005 -0.025 0.025 0.065 0.035 -0.005];
 P.v_push = [0.25 0.45];                      % m/s, speed error from which this acts, and from which it acts fully (normal walking: up to 0.20)
 P.v_push_max = 1.2;                          % m/s, speed error used for it at most
 P.reach_push = [0.30 0.30 0.06];             % m, furthest from the hip along and outward, and closest to the body's centre line
@@ -131,6 +140,9 @@ P.tau_z0 = 0.3;                              % s, no stairs in sight: the ground
 P.m_side = 0.02;                             % m, feet on the stairs stay this far inside the measured side edges (0.08 with v_lat_max 1.0: 300 N from the left fell again)
 P.push_travel = 0.38;                        % m, trot off the stairs: a swing moves its foot at most this far as seen from the body
 P.ref_push = 0.08;                           % m, the reference stays within this of the pushed body
+P.ref_edge = 0.4;                         % m, trot on the stairs: the path stays this far from their sides (0 = off)
+P.ref_edge_v = 0.3;                        % m/s, how fast the path comes back when that limit moves in
+P.ref_push_st = 0.12;                      % m, the same on the stairs, sideways only (0 = off)
 P.k_lat = 0.20;                              % s, trot up stairs: sideways, a foot lands this times the side speed at touchdown off its hip (0 = off, as along the way)
 P.a_lat = 11.4;                              % 1/s^2, side acceleration per metre off the line between the two standing feet (fit on 1000 trot steps)
 P.v_lat_max = 0.6;                           % m/s, side speed used for that at most
