@@ -1,0 +1,92 @@
+# Handoff for new threads
+
+Written 26 December 2026, branch `g2-walk-scan`. Read this first, then `CLAUDE.md` (rules), then only the documents your topic needs. Every design change, with its numbers and what was rejected, is a row in `docs/reference/decisions.md`.
+
+## Goal and dates
+
+MathWorks Global Student Challenge 2026: a Unitree B2 with a Z1 arm in Simscape Multibody, controlled from Simulink and Stateflow. Tasks: 360-degree scan, stairs, a cup of water up the stairs, and a fun task (table tennis).
+
+Mauro moved the dates forward on 26 December and wants nothing dropped. The dates in `docs/design/milestones.md` are the old plan.
+
+| Date | Target |
+|---|---|
+| 3 January | Walking controller frozen |
+| 10 January | Nominal mission works from start to end |
+| 15 January | Fun task done, feature freeze |
+| 19 January | Final randomised runs on the EKF |
+| 22 January | README and video finished, submitted (hard deadline: 5 March) |
+
+Order: nominal mission first, then table tennis. RL training runs at night. The README is written alongside.
+
+## What exists
+
+| Part | State |
+|---|---|
+| Plant, scan, stair detection, state estimator (EKF) | Working |
+| Walking (controller W) | Trot and crawl on flat ground, uneven ground and up and down the stairs, on the EKF. Going down is always backward: facing down, the shins pass through the steps |
+| Side pushes on the stairs (0.2 s) | 200 N climbing and 300 N descending: 21 of 21 stay up, 19 meet every stair Must |
+| Cup | Crawl on the stairs and trot on flat and uneven ground without spilling |
+| Mission (Stateflow) | `STAND -> SCAN -> APPROACH_PEDESTAL -> PICK_CUP -> CLIMB -> DONE`, `missionRun(seed)`. Passed on the true state: seeds 0 to 3 on 21 December, 0 and 3 again on 24 December, and 0 with the final walking controller on 26 December (margin 0.49). It ends at the top of the stairs |
+| Table tennis | Level 1 (keeping the ball up, standing) passed on 13 December: 34 hits in 18 s, `keepUpRun`. Ball and paddle physics, ball camera, ball estimator and arm control are in place |
+| RL residual | Only the interface: `models/rl/rl_policy.slx` is a placeholder. No training model, reward or trained policy |
+
+**Missing for the full mission:** the fun task and the way down are not in the chart, neither are the fault cases (MIS-04 new scan after a poor map, MIS-05 slow down when the cup is at risk). No mission run on the EKF is on record. It climbs at the crawl; the trot climb with the cup has not been tried in the mission.
+
+**Missing for table tennis:** no ball launcher, no returns (level 2, FUN-02, the Must level), no keep-up while walking.
+
+## Running and testing
+
+- `setupProject` first, then `runTests` (parts: `'unit'`, `'interfaces'`, `'smoke'`). The full set takes about 50 minutes.
+- Every flight is saved in `results/runs` and can be plotted later: `openRun('list')`, `plotRun`, `replayRun` (3-D video). These files are not in git.
+- One flight: `walkRun('TROT', 3.0, 9.5, 'Env', 'S17', 'Perception', 'REAL', 'Controller', 'W', 'StateSource', 'EKF', 'Seed', 1)`. One flight of 10 s takes about 3 minutes, the mission about 20.
+- Sets of flights, in `tools/flights`: `pushRep` (pushes on the stairs from shifted starts), `trotEkf`, `pushCupE`, `roughCup`. Also `stairCupRun`, `missionRun` and `keepUpRun` in `tests/walk`.
+- **Flights while you edit:** never edit the sources of a copy that is flying. Make a second copy with `tools/flights/syncCopy.sh <repo> <copy>` and fly there with `runCopy.sh`.
+- At most three MATLABs at once on this PC, and start them about 90 s apart, or `interfaces.sldd` clashes and one dies.
+- **Changed a `*Params.m` file?** Simulink does not notice. Use `'Rebuild', 'force'` once; `runCopy.sh` does.
+- After `buildPlant`, run `compilePlant` in a fresh MATLAB, or the build fails with "non-tunable (RT)".
+- Some sources have Windows line endings, where multi-line search and replace silently does nothing. Check the diff after a scripted edit.
+
+## How the controller works
+
+Planner (50 Hz: footholds, body path) -> MPC (100 Hz: foot forces over 0.3 s) -> force QP (500 Hz: adds a pose PD, friction and torque limits) -> joint torques. Legs in the air follow swing paths with their own joint limits.
+
+Settings that look odd but have a reason:
+
+- **MPC on time:** forces 10 ms late made 4 of 6 pushed flights fall. It now takes about 0.5 ms.
+- **`M.k_arm = 1`:** the torque of a body beside its feet. Without it a sideways offset of 10 cm rolls the body.
+- **The pose PD can override the MPC.** Look there first when the forces differ from the plan.
+- **Late feet:** they count as landed from 36 N, not from the contact flag at 60 N, and come back to their foothold while lowering.
+- **Water moves at about 3 Hz.** Keep step rhythms away from it.
+- **Feet stay 5 cm from the side edge** of the stairs, because the measured edge jumps by up to 4 cm.
+
+## Tried and dropped
+
+- LQR footholds on the descent (still in the code, off: `P.s2s_dn = 0`)
+- 7 or 8 cm side margin on the stairs
+- Fewer MPC variables, and predicting the state over the 10 ms delay
+- Integral action or slowing the reference against the body lag on the descent
+- Learned friction limits for slippery stairs: use the crawl at friction 0.3
+- Backflip: Mauro decided against it
+
+## Open problems
+
+- Climb seed 1 with a 200 N push misses a stair Must in 2 of 4 flights.
+- 300 N on the climb (2 of 4 fell) and 400 N on the descent (most fell), last flown on 24 December.
+- The trot at friction 0.3 is unreliable.
+- `swing_collision_count` and `arm_contact` in the plant are constants, so STR-05 and STR-10 are not tested. Use `metrics.shinContact` for shins; some pushed descents touch a step by up to 13 mm.
+- Controller D falls at once at the crawl. It is meant as the baseline in the final comparison, so it needs a fix or another baseline.
+- The final comparison needs about 600 runs. At the present speed that does not fit in a few nights; plan it early.
+
+## Lessons
+
+- **One flight proves little.** Repeat a close case at least 8 times with the start shifted by 0.1 mm, and always include seeds you did not tune on.
+- **Identical numbers mean your change did not run.** Check that before drawing conclusions.
+- **To find a cause,** compare two nearly identical flights at the moment they split.
+- After a fix on the climb, fly the descent too, and the other way round.
+
+## Working with Mauro
+
+- Ask before every commit and push. Editing and simulating need no question.
+- State the goal and expected result of a batch before it runs, and compare afterwards.
+- Never sit idle while a job runs or after it ends: set a check for every long job.
+- Explain in plain words, with the result first.
