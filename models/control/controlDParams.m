@@ -21,6 +21,9 @@ P.td_depth = 0.02;   % m, swing target ends this far below the planned foothold
 P.td_preload = 0.005; % m, stance anchor below the ground
 P.stance_meas = false; % stance joint PD: false = feet relative to the reference body pose (also moves the body), true = hold the feet where they stand
 P.td_wait = 0;        % s, a late foot keeps lowering for up to this long until it touches the ground (0 = off: stance from the planned time)
+P.td_prob = Inf;      % a late foot has landed from this contact probability on, also without the contact flag (Inf = flag only)
+P.v_back = 0;         % m/s, a late foot past its foothold moves back to it this fast while it lowers (0 = off)
+P.back_max = 0.10;    % m, only if it is no further past it than this
 P.td_high = 0;        % m, a foot that touches this far above its foothold in the second half of its swing stands there at once (0 = off)
 P.td_flat = 0.10;     % m, but not on stairs: only swings whose foothold is within this height of the liftoff
 P.td_lost = 0;        % s, a standing foot without contact for longer than this has lost the ground: swing on, or lower it (0 = off)

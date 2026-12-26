@@ -1,6 +1,6 @@
 classdef tLateTouchdown < matlab.unittest.TestCase
     % Controller W with a foot still in the air at its planned touchdown: no
-    % load on it, straight down until it touches, then stance where it landed.
+    % load on it, down (and slowly back to its foothold) until it touches, then stance where it landed.
 
     methods (Test)
         function lateFootCarriesNoLoad(tc)
@@ -21,13 +21,42 @@ classdef tLateTouchdown < matlab.unittest.TestCase
             tc.verifyEqual(p2(3) - p1(3), -P.td_vz * 0.098, 'AbsTol', 2e-3);
         end
 
-        function lateFootIsNotPulledBackOverTheFoothold(tc)
+        function lateFootIsNotPulledBackAtOnce(tc)
             [P, s, in] = setup();
             in.est.p_feet(1, 2) = in.est.p_feet(1, 2) + 0.07;      % 7 cm past the plan
             [cmd, s] = step(s, 0.302, in, P);
             p = in.est.p_WB + legFK(cmd.q_des(4:6), 2);
             tc.verifyTrue(s.wait(2));
             tc.verifyEqual(p(1:2), in.est.p_feet(1:2, 2), 'AbsTol', 2e-3);
+        end
+
+        function lateFootComesBackWhileItLowers(tc)
+            % 6 cm past its foothold: back at P.v_back and no further; 15 cm past it, or 6 cm short: left there
+            [P, s0, in0] = setup();
+            for d = [0.06 0.15 -0.06]
+                in = in0; s = s0;
+                s.p_lo(2, 2) = s.p_tgt(2, 2) - 0.30;          % a swing to the left
+                in.est.p_feet(2, 2) = in.est.p_feet(2, 2) + d;
+                for t = 0.302:0.002:0.352, [cmd, s] = step(s, t, in, P); end
+                p = in.est.p_WB + legFK(cmd.q_des(4:6), 2);
+                moved = (d > 0 && d < P.back_max) * P.v_back * 0.05;
+                tc.verifyEqual(p(2), in.est.p_feet(2, 2) - moved, 'AbsTol', 2e-3);
+                for t = 0.354:0.002:0.480, [cmd, s] = step(s, t, in, P); end
+                p = in.est.p_WB + legFK(cmd.q_des(4:6), 2);
+                tc.verifyEqual(p(2), in.fh.p_touchdown(2, 2) + d * (d < 0 || d >= P.back_max), 'AbsTol', 2e-3);
+            end
+        end
+
+        function lightlyLoadedLateFootStands(tc)
+            % 45 N on it: below the contact flag, but it stands; 20 N is a bounce
+            [P, s0, in] = setup();
+            for f = [20 45]
+                in.est.contact_prob(2) = max(f - 30, 0) / 30;
+                [~, s] = step(s0, 0.302, in, P);
+                [cmd, s] = step(s, 0.304, in, P);
+                tc.verifyEqual(s.wait(2), f < 36);
+                tc.verifyEqual(cmd.kp(4) == P.kp_stance, f > 36);
+            end
         end
 
         function stanceHoldsTheFootWhenTheBodyLags(tc)
@@ -172,7 +201,7 @@ classdef tLateTouchdown < matlab.unittest.TestCase
             in.est.contact(2) = true;
             [~, s] = step(s, 0.2, in, P);
             tc.verifyTrue(s.early(2));
-            in.est.contact(2) = false;
+            in.est.contact(2) = false; in.est.contact_prob(2) = 0;
             for t = 0.202:0.002:0.214, [cmd, s] = step(s, t, in, P); end
             tc.verifyFalse(s.early(2));
             tc.verifyEqual(cmd.kp(4:6), P.kp_swing * ones(3, 1));
@@ -188,7 +217,7 @@ classdef tLateTouchdown < matlab.unittest.TestCase
             [P, s, in] = setup();
             in.est.contact(2) = true;
             for t = 0.302:0.002:0.40, [~, s] = step(s, t, in, P); end
-            in.est.contact(1) = false; s.p_tgt(3, 1) = s.p_tgt(3, 1) - 0.05;
+            in.est.contact(1) = false; in.est.contact_prob(1) = 0; s.p_tgt(3, 1) = s.p_tgt(3, 1) - 0.05;
             for t = 0.402:0.002:0.412, [c1, s] = step(s, t, in, P); end
             tc.verifyTrue(s.wait(1));
             for t = 0.414:0.002:0.46, [c2, s] = step(s, t, in, P); end
@@ -254,6 +283,7 @@ in.fh.p_touchdown = in.est.p_feet;
 in.fh.t_liftoff = [9; 0; 9; 9]; in.fh.t_touchdown = [9.3; 0.3; 9.3; 9.3];
 [~, s] = step(s, 0.1, in, P);
 in.est.contact(2) = false;
+in.est.contact_prob(2) = 0;
 in.est.p_feet(3, 2) = in.est.p_feet(3, 2) + 0.04;
 [~, s] = step(s, 0.298, in, P);
 end

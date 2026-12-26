@@ -11,6 +11,8 @@ P = controlDParams();
 P.stance_meas = true;              % the force QP moves the body; with the reference pose the body lag (9 cm on stairs) became 25 N pushing
                                    % the feet backwards, outside the friction limit
 P.td_wait = 0.2;                   % push only with feet on the ground: late feet were pushed down and back in the air and slid 5 to 12 cm
+P.td_prob = 0.2;                   % 36 N: a late foot that stood with 40 to 50 N never got the contact flag (60 N) and carried nothing for 60 ms
+P.v_back = 0.5;                    % m/s, late feet past their foothold come back to it while they lower: 3 to 7 cm past it they stepped off the side of the stairs
 P.td_high = 0.015;                 % a trotting foot that met a 5 cm board pushed on to its target below it: body up 4 cm, water spilled
 P.td_lost = 0.01;                  % a foot that only brushed a board hung in the air, then slammed down (15 rad/s, 1300 to 3200 N)
 P.lim.on = true;                   % explicit joint speed and angle limits for legs without ground contact (legLimit)

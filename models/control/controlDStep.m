@@ -39,7 +39,10 @@ fastDn = false(4, 1);       % short (trot) swing onto a lower tread
 resume = false(4, 1);
 for i = 1:4
     swing(i) = brefOk && t >= fh.t_liftoff(i) && t < fh.t_touchdown(i);
-    if est.contact(i)
+    % A late foot pushes with 40 to 50 N only, the contact flag needs 60 N: it stood
+    % for 60 ms without being loaded, and the body fell to that side (S17 down, 300 N).
+    onGround = est.contact(i) || est.contact_prob(i) >= P.td_prob;
+    if onGround
         s.t_ok(i) = t;
     end
     lost = P.td_lost > 0 && t - s.t_ok(i) > P.td_lost;      % stood, but has no ground under it any more
@@ -68,7 +71,7 @@ for i = 1:4
         if s.early(i)
             s.p_st(:, i) = est.p_feet(:, i) - [0; 0; P.td_preload];
             s.t_st(i) = t;
-        elseif P.td_wait > 0 && ~est.contact(i)
+        elseif P.td_wait > 0 && ~onGround
             s.wait(i) = true;
             s.t_wait(i) = t;
             s.p_wait(:, i) = est.p_feet(:, i);
@@ -79,12 +82,12 @@ for i = 1:4
             s.t_st(i) = t;
         end
     end
-    if s.wait(i) && (swing(i) || est.contact(i) || t - s.t_wait(i) >= P.td_wait)
+    if s.wait(i) && (swing(i) || onGround || t - s.t_wait(i) >= P.td_wait)
         % Late foot on the ground (or given up on): stance starts here. The
         % plan (fh) already shows this leg's next step, so use the target kept.
         s.wait(i) = false;
         s.t_ok(i) = 1e9;                     % no ground found: not looked for again before the next contact
-        if est.contact(i), s.t_ok(i) = t; end
+        if onGround, s.t_ok(i) = t; end
         s.p_st(:, i) = [est.p_feet(1:2, i); min(est.p_feet(3, i), s.p_tgt(3, i) - P.td_preload)];
         s.t_st(i) = t;
     end
@@ -140,16 +143,29 @@ for i = 1:4
         vSw(:, i) = R' * (vW - est.v_WB - cross(R * est.w_B, pW - est.p_WB));
         pB(:, i) = R' * (pW - est.p_WB);
     elseif s.wait(i)
-        % late foot: straight down from where it is until it touches. Not over
-        % the foothold: the feet overshoot it by 7 cm, and pulling them back
-        % made them land at 1.2 m/s.
+        % late foot: down from where it is until it touches, and back toward its
+        % foothold at P.v_back at most. Pulled back at once, the feet landed at
+        % 1.2 m/s; not at all, a foot stayed 3 to 7 cm past its foothold and
+        % stepped off the side of the stairs (S17 up, 200 N). Further away than
+        % P.back_max, or short of it, the foot is left there: moved on instead,
+        % the feet of a pushed descent made it fall (S17 down, 300 N).
         vz = P.td_vz;
-        pW = [s.p_wait(1:2, i); s.p_tgt(3, i) - P.td_depth - vz * (t - s.t_wait(i))];
+        dxy = zeros(2, 1); vxy = zeros(2, 1);
+        way = s.p_tgt(1:2, i) - s.p_lo(1:2, i); nw = norm(way);
+        if P.v_back > 0 && ~s.lost(i) && nw > 1e-2
+            past = way' * (s.p_wait(1:2, i) - s.p_tgt(1:2, i)) / nw;     % m beyond the foothold along the swing
+            if past > 1e-3 && past < P.back_max
+                back = P.v_back * (t - s.t_wait(i));
+                if back < past, vxy = -P.v_back * way / nw; end
+                dxy = -min(back, past) * way / nw;
+            end
+        end
+        pW = [s.p_wait(1:2, i) + dxy; s.p_tgt(3, i) - P.td_depth - vz * (t - s.t_wait(i))];
         if s.lost(i) && s.p_wait(3, i) - P.v_lost * (t - s.t_wait(i)) > pW(3)
             vz = P.v_lost;
             pW(3) = s.p_wait(3, i) - vz * (t - s.t_wait(i));
         end
-        vSw(:, i) = R' * ([0; 0; -vz] - est.v_WB - cross(R * est.w_B, pW - est.p_WB));
+        vSw(:, i) = R' * ([vxy; -vz] - est.v_WB - cross(R * est.w_B, pW - est.p_WB));
         pB(:, i) = R' * (pW - est.p_WB);
     else
         if P.stance_meas

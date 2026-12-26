@@ -137,7 +137,7 @@ P.v_push = [0.25 0.45];                      % m/s, speed error from which this 
 P.v_push_max = 1.2;                          % m/s, speed error used for it at most
 P.reach_push = [0.30 0.30 0.06];             % m, furthest from the hip along and outward, and closest to the body's centre line
 P.tau_z0 = 0.3;                              % s, no stairs in sight: the ground height follows the standing feet this fast
-P.m_side = 0.02;                             % m, feet on the stairs stay this far inside the measured side edges (0.08 with v_lat_max 1.0: 300 N from the left fell again)
+P.m_side = 0.05;                             % m, feet on the stairs stay this far inside the measured side edges, which jump by up to 4 cm (5 cm map cells): with 0.02 feet stepped off the side (0.08 with v_lat_max 1.0: 300 N from the left fell again)
 P.push_travel = 0.38;                        % m, trot off the stairs: a swing moves its foot at most this far as seen from the body
 P.ref_push = 0.08;                           % m, the reference stays within this of the pushed body
 P.ref_edge = 0.4;                         % m, trot on the stairs: the path stays this far from their sides (0 = off)
