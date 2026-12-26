@@ -4,6 +4,7 @@ Unitree B2 quadruped with a Unitree Z1 arm, modelled in Simscape Multibody and c
 
 Status: G0 (tooling and walking skeleton). Design documents live in `docs/`:
 
+- `docs/handoff.md`: current state, how to run and test, open problems (start here)
 - `docs/reference/challenge-brief.md`: challenge rules, scoring and deliverables
 - `docs/reference/decisions.md`: decision log
 - `docs/design/`: robot model, control architecture, agent roster, requirements and metrics, fun task, interface contracts, milestones

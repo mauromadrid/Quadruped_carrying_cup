@@ -213,6 +213,25 @@ else
     stance = ~air;
     fM = fMpc .* repmat(double(stance'), 3, 1);
     Fpd = Qp.Kp_pos .* (pRef - est.p_WB) + Qp.Kd_pos .* (vRef - v);
+    if P.k_leg > 0
+        % A standing leg close to its full length: the position control gives up the part that
+        % pulls the body away from that foot and pulls it back. Without this it overrode the
+        % leg length limit of the MPC (700 N against 350 N asked for) and the knee reached its stop.
+        for i = 1:4
+            if stance(i) && est.contact(i)
+                rh = R * legGeom(i);
+                dl = est.p_feet(:, i) - est.p_WB - rh; len = norm(dl); nd = dl / max(len, 0.1);
+                dlen = -nd' * (v + cross(wW, rh));                       % m/s, the leg gets longer
+                ahead = min(max(fh.t_liftoff(i) - t, 0), P.t_leg);       % s, no further than its liftoff
+                if fh.t_liftoff(i) <= t, ahead = P.t_leg; end            % (next step not planned yet)
+                ex = len + ahead * max(dlen, 0) - P.leg_max;
+                if ex > 0
+                    away = max(-nd' * Fpd, 0);
+                    Fpd = Fpd + (min(ex / 0.02, 1) * away + min(P.k_leg * ex, P.f_leg)) * nd;
+                end
+            end
+        end
+    end
     Tpd = R * (Qp.Kp_rot .* (R' * eR)) + R * (Qp.Kd_rot .* (wRef - est.w_B));
     if P.keep_wrench && any(stance)
         % The whole planned body force, also the share of a foot that has just

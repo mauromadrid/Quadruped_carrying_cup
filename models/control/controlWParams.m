@@ -68,7 +68,15 @@ M.tube_grow = [0 0.4 0.7 1 1 1];   % share of it per block of M.blk
 M.f_ref = 1;                       % share of the weight the force cost counts from (0 = from zero force)
 M.R = 1e-5;
 M.max_iter = 200;
+% Leg length limit of the standing feet (srbdMpc): pushed on the stairs the body moved away from a foot until its knee
+% was straight, 0.01 rad past the stop (S17, 5 of 17 flights)
+M.w_leg = 2000;                    % penalty on the square of the excess length, in m^2 (0 = off); height has 80
+M.leg_max = sqrt(0.11973^2 + 0.35^2 * (2 + 2 * cos(0.55)));    % m, hip joint to foot with the knee 0.12 rad before its stop
 P.mpc = M;
+P.leg_max = M.leg_max;                    % m, the same length limit for the pose PD (controlDStep)
+P.k_leg = 8000;                    % N/m of excess length
+P.t_leg = 0.1;                     % s, excess expected this far ahead at the present speed
+P.f_leg = 400;                     % N per leg at most
 P.com_B = comB;                    % m, CoM in the base frame (stand posture)
 % Pose PD added to the MPC wrench. It includes the pull the stance joint springs
 % had on the body (four feet on S17: 850 to 1650 N/m horizontal, 2100 to 3700

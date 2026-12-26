@@ -27,6 +27,23 @@ classdef tControlW < matlab.unittest.TestCase
     end
 
     methods
+        function [len, h] = longestLeg(tc, M)
+            % body moving on at 0.4 m/s with one rear foot 0.32 m behind its hip: longest leg and
+            % lowest body when the force plan is applied
+            n = M.n; feet = tc.rF + [0; 0; 0.546]; feet(1, :) = feet(1, :) + 0.06; feet(1, 3) = -0.65;
+            hip = zeros(3, 4); for i = 1:4, hip(:, i) = legGeom(i); end
+            xr = repmat([0; 0; 0; 0; 0; 0.546; 0; 0; 0; 0.4; 0; 0], 1, n); xr(4, :) = 0.4 * M.dt * (1:n);
+            x = xr(:, 1); x(4) = 0; rF = zeros(3, 4, n); for j = 1:n, rF(:, :, j) = feet - xr(4:6, j); end
+            [~, F] = srbdMpc(x, xr, true(4, n), rF, false(M.n_ia, 1), M, hip, true(4, n));
+            len = 0; h = 1; blk = repelem(1:numel(M.blk), M.blk);
+            for k = 1:n
+                f = F(:, :, blk(k)); tau = sum(cross(feet - x(4:6), f), 2);
+                x = x + M.dt * [x(7:9); x(10:12); M.I_B \ tau; sum(f, 2) / M.m - [0; 0; M.g]];
+                R = [1 0 x(2); 0 1 -x(1); -x(2) x(1) 1];
+                len = max(len, max(vecnorm(feet - x(4:6) - R * hip))); h = min(h, x(6));
+            end
+        end
+
         function rMax = rollAfterPush(tc, M)
             % body 0.10 m beside its reference, on four feet, forces of the MPC every 10 ms
             n = M.n; dt = 0.01; xr = repmat([0; 0; 0; 0; 0; 0.546; zeros(6, 1)], 1, n);
@@ -80,6 +97,37 @@ classdef tControlW < matlab.unittest.TestCase
             tc.verifyEqual(squeeze(fH(:, [1 4], :)), zeros(3, 2, size(fH, 3)));
             % on one diagonal the plan trades a little height for attitude
             tc.verifyEqual(sum(f(3, :)), M.m * M.g, 'RelTol', 0.10);
+        end
+
+        function standingLegIsNotOverstretched(tc)
+            % body moving away from its standing feet: it goes lower instead of straightening the knees
+            M = tc.P.mpc; off = M; off.w_leg = 0;
+            [l1, h1] = tc.longestLeg(M); [l0, h0] = tc.longestLeg(off);
+            stop = sqrt(0.11973^2 + 0.35^2 * (2 + 2 * cos(0.43)));      % m, hip joint to foot with the knee at its stop
+            tc.verifyGreaterThan(l0, stop + 0.01);
+            tc.verifyLessThan(l1, stop - 0.002);
+            tc.verifyGreaterThan(h1, h0 - 0.02);
+        end
+
+        function shortLegsLeaveTheMpcUnchanged(tc)
+            M = tc.P.mpc; n = M.n; xr = repmat([0; 0; 0; 0; 0; 0.546; zeros(6, 1)], 1, n);
+            x0 = xr(:, 1); x0(11) = 0.2; rF = repmat(tc.rF, 1, 1, n); iA = false(M.n_ia, 1);
+            hip = zeros(3, 4); for i = 1:4, hip(:, i) = legGeom(i); end
+            [~, a] = srbdMpc(x0, xr, true(4, n), rF, iA, M);
+            [~, b, info] = srbdMpc(x0, xr, true(4, n), rF, iA, M, hip, true(4, n));
+            tc.verifyEqual(b, a);
+            tc.verifyLessThan(info.leg, M.leg_max);
+        end
+
+        function mpcGetsTheHipPositions(tc)
+            % the leg length limit needs the hips and the standing feet from controlWMpc
+            est = stubData('RobotStateBus'); gait = stubData('GaitScheduleBus'); fh = stubData('FootholdPlanBus'); br = stubData('BodyRefBus');
+            for i = 1:4, est.p_feet(:, i) = est.p_WB + quatToR(est.q_WB) * legFK(est.q(3*i-2:3*i), i); end
+            est.com_W = est.p_WB; gait.stance(:) = true; gait.contact_horizon(:) = true;
+            br.x_ref = repmat([0; 0; 0; est.p_WB(:); zeros(6, 1)], 1, size(br.x_ref, 2));
+            [~, info] = controlWMpc(est, gait, fh, br, false(tc.P.mpc.n_ia, 1), tc.P);
+            len = 0; for i = 1:4, len = max(len, norm(est.p_feet(:, i) - est.p_WB(:) - legGeom(i))); end
+            tc.verifyEqual(info.leg, len, 'AbsTol', 0.02);
         end
 
         function laterForcesKeepTheReserve(tc)

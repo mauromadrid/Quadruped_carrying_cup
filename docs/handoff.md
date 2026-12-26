@@ -70,7 +70,7 @@ Settings that look odd but have a reason:
 
 ## Open problems
 
-- Climb seed 1 with a 200 N push misses a stair Must in 2 of 4 flights.
+- Climb seed 1 with a 200 N push misses a stair Must in 2 of 4 flights. In one of them (start shift k4, run `pushup_EKF_f1_R_t420_200N_s1_k4`) the front right knee still reaches its limit for 74 ms while the leg carries weight.
 - 300 N on the climb (2 of 4 fell) and 400 N on the descent (most fell), last flown on 24 December.
 - The trot at friction 0.3 is unreliable.
 - `swing_collision_count` and `arm_contact` in the plant are constants, so STR-05 and STR-10 are not tested. Use `metrics.shinContact` for shins; some pushed descents touch a step by up to 13 mm.

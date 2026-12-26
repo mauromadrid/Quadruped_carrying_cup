@@ -24,13 +24,14 @@ P.td_wait = 0;        % s, a late foot keeps lowering for up to this long until 
 P.td_prob = Inf;      % a late foot has landed from this contact probability on, also without the contact flag (Inf = flag only)
 P.v_back = 0;         % m/s, a late foot past its foothold moves back to it this fast while it lowers (0 = off)
 P.back_max = 0.10;    % m, only if it is no further past it than this
+P.k_leg = 0;          % N/m, a standing leg about to be longer than P.leg_max pulls the body back (0 = off; controller W)
 P.td_high = 0;        % m, a foot that touches this far above its foothold in the second half of its swing stands there at once (0 = off)
 P.td_flat = 0.10;     % m, but not on stairs: only swings whose foothold is within this height of the liftoff
 P.td_lost = 0;        % s, a standing foot without contact for longer than this has lost the ground: swing on, or lower it (0 = off)
 P.v_lost = 1.0;       % m/s, it is lowered this fast down to the ground it was planned on, then with P.td_vz
 P.t_resume = 0.06;    % s, a foot that was held up in its swing is back on its path after this
 P.lim = struct('on', false, 'v', 0.9 * [23; 23; 14], ...  % rad/s, joint speed limits (hip, thigh, calf) with 10 % margin
-    'q_min', [-0.85; -0.92; -2.80], 'q_max', [0.85; 4.67; -0.45], ...   % rad, 0.02 inside the URDF's limits
+    'q_min', [-0.85; -0.92; -2.80], 'q_max', [0.85; 4.67; -0.48], ...   % rad, 0.02 inside the URDF's limits (straight knee 0.05: a hit counts from 0.017)
     'k_v', 100, 'k_q', 40, 'b', [1; 1; 1]);       % 1/s, barrier gains (legLimit); N m s/rad, joint damping
 P.tau_mu = 0;         % s, the friction limit learned from slipping feet recovers this slowly (0 = off, W only)
 P.v_slide = 0.15; P.mu_min = 0.2;     % m/s, a loaded foot faster than this slides; lowest learned limit

@@ -255,6 +255,20 @@ classdef tLateTouchdown < matlab.unittest.TestCase
             tc.verifyEqual(f(3), f(1), 'RelTol', 0.01);
         end
 
+        function stretchedStandingLegPullsTheBodyBack(tc)
+            % body moving forward and up, 5 cm below its reference; FR stands 0.4 m behind its hip
+            [P, ~, in] = setup(); s = controlWInit(); in.est.contact(:) = true; in.fh.t_liftoff(2) = 9; in.fh.t_touchdown(2) = 9.3;
+            in.est.p_feet(3, 2) = in.est.p_feet(3, 1); in.est.v_WB = [0.4; 0; 0.3]; in.bref.p_now = in.est.p_WB + [0; 0; 0.05];
+            off = P; off.k_leg = 0; Fz = zeros(2);
+            for k = 1:2
+                [~, s1] = step(s, 0.1, in, P); a = step(s1, 0.102, in, P); [~, s2] = step(s, 0.1, in, off); b = step(s2, 0.102, in, off);
+                Wa = wrench(a, in, 1:4); Wb = wrench(b, in, 1:4); Fz(:, k) = [Wa(3); Wb(3)];
+                in.est.p_feet(1, 1) = in.est.p_feet(1, 1) - 0.4;
+            end
+            tc.verifyEqual(Fz(1, 1), Fz(2, 1), 'AbsTol', 1e-6);           % short legs: nothing changes
+            tc.verifyLessThan(Fz(1, 2), Fz(2, 2) - 100);
+        end
+
         function baselineDIsUnchanged(tc)
             tc.verifyEqual(controlDParams().td_wait, 0);
             tc.verifyFalse(controlDParams().stance_meas);

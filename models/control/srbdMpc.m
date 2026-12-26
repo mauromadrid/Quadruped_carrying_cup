@@ -1,4 +1,4 @@
-function [f, fH, info, iA] = srbdMpc(x0, xref, contact, rF, iA0, M)
+function [f, fH, info, iA] = srbdMpc(x0, xref, contact, rF, iA0, M, hipC, own)
 %SRBDMPC Single-rigid-body convex MPC (Di Carlo et al. 2018) for controller W.
 %   x0       [12x1] measured SRBD state [rpy; p_W; omega_W; v_W] (p = CoM)
 %   xref     [12xN] reference per step (BodyRefBus.x_ref, first M.n columns used)
@@ -6,6 +6,8 @@ function [f, fH, info, iA] = srbdMpc(x0, xref, contact, rF, iA0, M)
 %   rF       [3x4xN] foot positions relative to the CoM, W, per step
 %   iA0      warm start (active set of the previous solve)
 %   M        controlWParams().mpc
+%   hipC     [3x4] hip joints relative to the CoM, body axes, own [4xN] feet that stand where they are
+%            until then (optional: without them the leg length limit is off)
 %   f   [3x4] ground reaction forces of the first step (W)
 %   fH  [3x4xnb] the force plan per block of M.blk steps each; info.status (>0 ok), info.iter,
 %   info.solve_time (s); iA active set for the next warm start [5 x 4 x nb, as a vector].
@@ -37,11 +39,13 @@ for j = 1:nb
 end
 nv = 3 * nf;
 f = zeros(3, 4); fH = zeros(3, 4, nb); iA = false(5 * 4 * nb, 1);
-info.status = int32(1); info.iter = int32(0); info.solve_time = 0;
+info.status = int32(1); info.iter = int32(0); info.solve_time = 0; info.leg = 0;
+legOn = nargin > 7 && M.w_leg > 0;
 if nf == 0, info.solve_time = toc(t0); return, end
 NV = nu * nb; NR = 5 * 4 * nb;
 % x: state without any foot force, S = dx_k/du, both carried from step to step
 Smax = zeros(nu, NV); Hmax = zeros(NV, NV); gmax = zeros(NV, 1);
+Xf = zeros(6, n); Sk = zeros(6, NV, n);       % free state and its slope [rpy; p] per step
 q = M.Q(:); x = x0(:);
 for k = 1:n
     jb = 1; while ke(jb) < k, jb = jb + 1; end
@@ -69,6 +73,10 @@ for k = 1:n
             Smax(7:9, c + (1:3)) = Smax(7:9, c + (1:3)) + IWinv * [0 -r(3) r(2); r(3) 0 -r(1); -r(2) r(1) 0] * M.dt;
             for a = 1:3, Smax(9 + a, c + a) = Smax(9 + a, c + a) + M.dt / M.m; end
         end
+    end
+    if legOn
+        Xf(:, k) = x(1:6);
+        for c = 1:nc, for r = 1:6, Sk(r, c, k) = Smax(r, c); end, end
     end
     e = q .* (x - xref(:, k));
     for c = 1:nc
@@ -112,6 +120,46 @@ for r = 1:nf
     cap(r) = bmax(5 * (r - 1) + 1); mt(r) = -bmax(5 * (r - 1) + 2);
 end
 [U, ok, it, Wo] = footForceQp(Hmax(1:nv, 1:nv), gmax(1:nv), cap, mt, M.mu, W0, 15);
+% Leg length: a standing foot stays where it is, so when the body moves away the knee
+% runs into its stop, and no joint torque can prevent that late. Where the plan above
+% makes a standing leg longer than M.leg_max, solve again with a penalty on the excess
+% (soft: there is always a solution). Without such a leg nothing changes.
+if ok && legOn
+    U1 = U; H2 = Hmax; g2 = gmax; nh = 0;
+    for k = 1:n
+        jb = 1; while ke(jb) < k, jb = jb + 1; end
+        xk = Xf(:, k);
+        for c = 1:nv, for r = 1:6, xk(r) = xk(r) + Sk(r, c, k) * U1(c); end, end
+        dy = xk(3) - yaw;
+        Rk = Rz * [1 -dy xk(2); dy 1 -xk(1); -xk(2) xk(1) 1];      % small roll and pitch
+        for i = 1:4
+            if own(i, k) && on(i, jb)
+                rh = Rk * hipC(:, i);
+                d = rF(:, i, k) + xref(4:6, k) - xk(4:6) - rh;
+                len = sqrt(d(1)^2 + d(2)^2 + d(3)^2);
+                info.leg = max(info.leg, len);
+                if len > M.leg_max
+                    nd = d / len;
+                    a = [-Rz' * cross(rh, nd); -nd];               % d len / d [rpy; p]
+                    v = zeros(NV, 1); e0 = len - M.leg_max;
+                    for c = 1:nv
+                        for r = 1:6, v(c) = v(c) + a(r) * Sk(r, c, k); end
+                        e0 = e0 - v(c) * U1(c);
+                    end
+                    for c = 1:nv
+                        g2(c) = g2(c) + M.w_leg * e0 * v(c);
+                        for r = 1:nv, H2(r, c) = H2(r, c) + M.w_leg * v(r) * v(c); end
+                    end
+                    nh = nh + 1;
+                end
+            end
+        end
+    end
+    if nh > 0
+        [U3, ok3, it3, Wo3] = footForceQp(H2(1:nv, 1:nv), g2(1:nv), cap, mt, M.mu, Wo, 15);
+        if ok3, U = U3; Wo = Wo3; it = it + it3; end       % else the plan without the limit
+    end
+end
 status = double(it); iAo = false(nr, 1);
 if ok
     for r = 1:nf, for a = 1:5, iAo(5 * (r - 1) + a) = Wo(a, r); end, end
