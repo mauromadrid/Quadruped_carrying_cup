@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/hooks/log-action.ps1",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

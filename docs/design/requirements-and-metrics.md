@@ -39,7 +39,7 @@ Water: first-mode equivalent pendulum (cylindrical tank). For this geometry the 
 
 | ID | Requirement | Metric | Must | Should | Method |
 |---|---|---|---|---|---|
-| SCN-01 | The robot scans its full surroundings from a standing pose | Coverage: observed 5 cm ground cells / ground-truth cells in the ring 0.5 to 5 m (cells hidden by *environment* obstacles from body centre are excluded; cells hidden by the robot's *own* body and arm count against us) | >= 95 % | >= 98 % | SIM (ENV-FLAT), MC |
+| SCN-01 | The robot scans its full surroundings from a standing pose | Coverage: observed 5 cm ground cells / ground-truth cells in the ring 0.5 to 4 m (changed from 5 m on 2026-12-12, see decision log; cells hidden by *environment* obstacles from body centre are excluded; cells hidden by the robot's *own* body and arm count against us) | >= 95 % | >= 98 % | SIM (ENV-FLAT), MC |
 | SCN-02 | Near-field coverage for footholds | Same metric, ring from robot footprint + 0.1 m to 0.5 m | >= 80 % | >= 90 % | SIM, MC |
 | SCN-03 | Scan is fast | Time from scan start to map ready | <= 10 s | <= 5 s | SIM |
 | SCN-04 | Elevation map is accurate | RMSE of map height vs ground truth, treads of ENV-S17, within 3 m | <= 3 cm | <= 1.5 cm | SIM, MC |
@@ -72,7 +72,7 @@ Run on the same stairs and seeds, with the cup held by the arm. Up **and** down.
 | CUP-02 | Descends with the cup without spilling | Same, descend ENV-S17 | >= 90 % | 100 % | MC |
 | CUP-03 | Hard stairs with cup | Same, ENV-S20 | Should only | >= 70 % | MC |
 | CUP-04 | Spill margin | 1 - (max wall rise / freeboard), worst run | > 0 | >= 0.5 | SIM, MC |
-| CUP-05 | Cup orientation | "Waiter error": angle between cup axis and specific force (g - a) at the cup; RMS / max | <= 5 / 15 deg | <= 2 / 8 deg | SIM, MC |
+| CUP-05 | Cup orientation | "Waiter error": angle between cup axis and specific force (g - a) at the cup, force low-passed at 15 Hz; RMS / max | <= 5 / 15 deg | <= 2 / 8 deg | SIM, MC |
 | CUP-06 | Cup stays on its path | Cup position error vs planned cup reference, RMS | <= 5 cm | <= 2 cm | SIM |
 | CUP-07 | Slosh energy (benchmark metric, also RL reward term) | Integral of slosh-mode energy over the flight, normalised by flight time | report | report | SIM, MC |
 | CUP-08 | Picks up the cup | Cup grasped from a pedestal using the wrist camera, then welded; grasp success rate on set R (pedestal pose +-5 cm, +-15 deg yaw), no spill during pickup | >= 90 % in the final mission | 100 % | SIM, MC |

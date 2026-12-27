@@ -70,7 +70,7 @@ Joint signs and zero positions are the URDF's. NFR-02 checks they match between 
 
 | Sample time | Value | Who runs at it |
 |---|---|---|
-| `TS_CTRL` | 0.001 s (1 kHz) | Whole-body QP, decoupled baseline, reference interpolator, state estimator, IMU, encoders, cup IMU |
+| `TS_CTRL` | 0.002 s (500 Hz; 1 kHz until IFACE 1.2, see decision 3) | Whole-body QP, decoupled baseline, reference interpolator, state estimator, IMU, encoders, cup IMU |
 | `TS_MPC` | 0.01 s (100 Hz) | SRBD MPC (fallback 0.02 s if NFR-04 fails) |
 | `TS_PLAN` | 0.02 s (50 Hz) | Planning, RL residual, Mission (Stateflow) |
 | `TS_BALL` | 0.01 s (100 Hz) | Ball detections, ball EKF |
@@ -140,7 +140,8 @@ Benchmark controllers map to variants: **D** = Control D, RLResidual Off; **W** 
 | `EeRefBus` (final) | RLResidual | 50 Hz | Control |
 | `PostureRefBus` | Planning | 50 Hz | Control |
 | `ControlDiagBus` | Control | 1 kHz | Mission (health), logging |
-| `ScenarioBus`, `FaultBus` | TestHarness | 1 kHz | Plant, Perception, Mission (fault injection points only) |
+| `ScenarioBus` | TestHarness | 1 kHz | Plant only (IFACE 1.1: Mission takes the nominal course from `params.mission`, never from the scenario) |
+| `FaultBus` | TestHarness | 1 kHz | Plant (push, sensor dropout), Perception (`map_conf_override` only) |
 
 The RLResidual block always sits in the path; in the Off variant it is a pass-through, so Control always reads the final `EeRefBus` from one place.
 
@@ -428,7 +429,9 @@ Each logged bus is a named signal in `logsout`, so every metric can be recompute
 | `diag` | `ControlDiagBus` | 1 kHz |
 | `mpc` | `MpcOutBus` | 100 Hz |
 | `mission` | `MissionCmdBus` | 50 Hz |
-| `gait`, `footholds`, `ee_ref` | Planning buses | 50 Hz |
+| `gait`, `footholds`, `ee_ref`, `body_ref`, `posture_ref` | Planning buses | 50 Hz |
+| `ball_det` | `BallDetectionBus` | 100 Hz |
+| `sensors` | `SensorBus` | 500 Hz |
 | `map` | `ElevationMapBus` | on `map_id` change and at scan end only (size) |
 | `stairs`, `objects` | Perception buses | 10 Hz |
 | `ball` | `BallStateBus` | 100 Hz |

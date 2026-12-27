@@ -1,0 +1,19 @@
+function sa = armTaskInit()
+%ARMTASKINIT State of armTask (arm task-space command).
+%#codegen
+sa.active = false;
+sa.q = zeros(6, 1);
+sa.back = false;                      % folding again after a GRASP
+sa.t0 = 0;                            % GRASP: start time
+sa.qik = zeros(6, 1);                 % GRASP: inverse kinematics solution
+sa.qd = zeros(6, 1);
+sa.ref = struct('c', zeros(3, 1), 'v', zeros(3, 1), 'a', zeros(3, 1), 'n', [0; 0; 1], 't_ret', 0, 'init', false, ...
+    'cT', zeros(3, 1), 'vf', zeros(3, 1), 't_hit', 0, 'nT', [0; 0; 1]);
+sa.carry = struct('active', false, 'q', zeros(6, 1), 'qd', zeros(6, 1), 'qdd', zeros(6, 1), ...
+    'aB', zeros(3, 1), 'w', zeros(3, 1), 'al', zeros(3, 1), 'p', zeros(3, 1), 'te', 0, 't_ev', -1, ...
+    'pr', zeros(3, 1), 'vr', zeros(3, 1), 'wr', zeros(3, 1), 'Rr', eye(3), ...
+    'op', zeros(3, 1), 'ov', zeros(3, 1), 'ow', zeros(3, 1), 'oth', zeros(3, 1), ...
+    'pw', zeros(3, 1), 'vw', zeros(3, 1), ...   % hand offset that damps the water
+    'pB', zeros(3, 1), 'qB', [1; 0; 0; 0], ...
+    'tau_pd', zeros(6, 1));   % armCarry
+end
