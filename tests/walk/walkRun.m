@@ -29,6 +29,7 @@ arguments
     opts.Name (1,:) char = ''              % its name, default from the settings
     opts.Watch (1,1) logical = false       % open the top model and the Simulation Data Inspector first
 end
+ensurePlant();                     % the first flight of a fresh clone builds the plant
 cfg = defaultCfg();
 cfg.plant = 'SIM'; cfg.controller = opts.Controller; cfg.planning = 'REAL'; cfg.mission = opts.Mission;
 cfg.stopTime = stopTime;

@@ -9,7 +9,9 @@ function [ee, g] = graspPlan(g, t, est, obj, K, ee)
 %   2 in: to the grip point;
 %   3 close: held there while Mission closes the gripper, until the gripper
 %     has been closed (est.gripper_q < K.closed) for K.t_close;
-%   4 lift: K.lift straight up;
+%   4 lift: K.lift straight up; if the arm torques do not show the cup
+%     K.t_check after that (est.held_object, heldCup), the hand is empty: back
+%     to 0 with an open hand, K.n_try pick-ups at most;
 %   5 carry: to the cup carry position K.home (from the base, turned with its
 %     heading), hand upright, over K.t_move, so the carry task (CARRY_CUP)
 %     starts where the hand already is; then 6 done (held).
@@ -28,6 +30,7 @@ if ~g.init
     c = K.prior(:);
     [g.p1, g.q1] = lookPose(c, est, K);
     g.t_closed = 0;
+    g.tries = 0;
 end
 dur = [K.t_look, K.t_pre, K.t_in, inf, K.t_lift, K.t_move, inf];
 el = t - g.t0;
@@ -36,7 +39,8 @@ switch g.phase
         if obj.seen(1)
             [g.p1, g.q1] = lookPose(obj.p(:, 1), est, K);   % keep looking at the cup as it is seen
         end
-        if el >= K.t_look && obj.seen(1)
+        % after a miss: K.t_fresh longer, the camera looks again and forgets a cup that is gone
+        if el >= K.t_look + K.t_fresh * double(g.tries > 0) && obj.seen(1)
             g.grip = obj.p(:, 1);
             d = g.grip(1:2) - est.p_WB(1:2);
             g.a = [d / max(norm(d), 1e-6); 0];
@@ -62,7 +66,14 @@ switch g.phase
             g.p1 = g.p1 + [0; 0; K.lift];
         end
     case 4
-        if el >= dur(5)
+        held = est.held_object == ObjectId.CUP;
+        if el >= dur(5) + K.t_check && ~held && g.tries < K.n_try - 1
+            g.tries = g.tries + 1;
+            g.phase = 0; g.t0 = t; g.p0 = g.p1; g.q0 = g.q1; g.t_closed = 0;
+            c = K.prior(:);
+            if obj.seen(1), c = obj.p(:, 1); end
+            [g.p1, g.q1] = lookPose(c, est, K);
+        elseif el >= dur(5) && held
             g.phase = 5; g.t0 = t; g.p0 = g.p1; g.q0 = g.q1;
             qb = est.q_WB(:);
             yaw = atan2(2 * (qb(1) * qb(4) + qb(2) * qb(3)), 1 - 2 * (qb(3)^2 + qb(4)^2));

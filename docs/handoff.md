@@ -30,7 +30,7 @@ Order: nominal mission first, then table tennis. RL training runs at night. The 
 | Table tennis | Level 1 (keeping the ball up, standing) passed on 13 December: 34 hits in 18 s, `keepUpRun`. Ball and paddle physics, ball camera, ball estimator and arm control are in place |
 | RL residual | Only the interface: `models/rl/rl_policy.slx` is a placeholder. No training model, reward or trained policy |
 
-**Missing for the full mission:** the fun task, and the fault cases (MIS-04 new scan after a poor map, MIS-05 slow down when the cup is at risk). The mission does not notice an empty hand: when the grasp misses the cup, it walks on without it. It climbs at the crawl; the trot climb with the cup has not been tried in the mission.
+**Missing for the full mission:** the fun task, and the fault cases (MIS-04 new scan after a poor map, MIS-05 slow down when the cup is at risk). An empty hand is noticed from the arm torques (`heldCup`) and picks up again, up to three times; without a cup the robot folds the arm and stays standing. It climbs at the crawl; the trot climb with the cup has not been tried in the mission.
 
 **Missing for table tennis:** no ball launcher, no returns (level 2, FUN-02, the Must level), no keep-up while walking.
 
@@ -43,7 +43,7 @@ Order: nominal mission first, then table tennis. RL training runs at night. The 
 - **Flights while you edit:** never edit the sources of a copy that is flying. Make a second copy with `tools/flights/syncCopy.sh <repo> <copy>` and fly there with `runCopy.sh`.
 - At most three MATLABs at once on this PC, and start them about 90 s apart, or `interfaces.sldd` clashes and one dies.
 - **Changed a `*Params.m` file?** Simulink does not notice. Use `'Rebuild', 'force'` once; `runCopy.sh` does.
-- After `buildPlant`, run `compilePlant` in a fresh MATLAB, or the build fails with "non-tunable (RT)".
+- The compiled plant can only be built on its own (else "non-tunable (RT)"): `walkRun`, `missionRun` and `keepUpRun` do that themselves (`ensurePlant`, about 6 min in a fresh clone). After `buildPlant`, start a fresh MATLAB first.
 - Some sources have Windows line endings, where multi-line search and replace silently does nothing. Check the diff after a scripted edit.
 
 ## How the controller works

@@ -27,7 +27,7 @@ P.grip_closed = p.cup.grip_closed;               % rad, gripper closed on the cu
 P.lift_ok = 0.30;                                % m, hand this far above the grip point: lifted and nearly at the carry position (graspPlan phase 5)
 P.v_still = 0.03;                                % m/s, and at rest: handed over at 0.16 m/s, the carry path stopped the hand in 20 ms (spill margin 0.13, arm torque jump 31 %)
 P.t_pick_min = 3.0;                              % s
-P.t_pick_max = 30.0;                             % s, pick-up timeout (FAILED)
+P.t_pick_max = 50.0;                             % s, pick-up timeout (FAILED): three tries of about 11 s each
 dd = Simulink.data.dictionary.open('interfaces.sldd');
 P.tpl = Simulink.Bus.createMATLABStruct('MissionCmdBus', [], [1 1], dd);
 end

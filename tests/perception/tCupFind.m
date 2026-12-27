@@ -1,5 +1,13 @@
 classdef tCupFind < matlab.unittest.TestCase
     % cupFind (CUP-08): the cup on its pedestal, seen by the wrist depth camera.
+    properties
+        enums                       % keeps the dictionary's enums loaded (ObjectId)
+    end
+    methods (TestClassSetup)
+        function loadEnums(tc)
+            tc.enums = stubData('RobotStateBus');
+        end
+    end
     methods (Test)
         function findsTheCupFromTheLookPose(tc)
             [P, Pp, est, gg, truth] = tCupFind.scene([0.55 -0.50 0.69 0]);
@@ -30,6 +38,25 @@ classdef tCupFind < matlab.unittest.TestCase
             tc.verifyLessThan(norm(o.p(:, 1) - truth), 0.015);
         end
 
+        function aCupThatIsGoneIsForgotten(tc)
+            [P, Pp, est, gg, truth] = tCupFind.scene([0.55 -0.50 0.69 0]);
+            wd = plantWristDepth(gg, false, P, zeros(120, 160)); s = cupFindInit(); o = tCupFind.noObjects();
+            for k = 1:10, [o, s] = cupFind(s, wd, est, o, Pp.cup); end
+            wd = plantWristDepth(gg, true, P, zeros(120, 160));            % the pedestal without the cup
+            for k = 1:9, [o, s] = cupFind(s, wd, est, o, Pp.cup); end
+            tc.verifyTrue(o.seen(1), 'not after a few bad frames');
+            [o, s] = cupFind(s, wd, est, o, Pp.cup);
+            tc.verifyFalse(o.seen(1));
+            tc.verifyLessThan(norm(o.p(:, 1) - truth), 0.015, 'the last position stays');
+            wd = plantWristDepth(gg, false, P, zeros(120, 160));
+            for k = 1:3, [o, s] = cupFind(s, wd, est, o, Pp.cup); end
+            tc.verifyTrue(o.seen(1));
+            gg.state.q_tcp = rotm2quat(diag([-1 -1 1]) * quat2rotm(gg.state.q_tcp'))'; est.q_tcp = gg.state.q_tcp;   % looking away
+            wd = plantWristDepth(gg, false, P, zeros(120, 160));
+            for k = 1:30, [o, s] = cupFind(s, wd, est, o, Pp.cup); end
+            tc.verifyTrue(o.seen(1), 'out of view: kept');
+        end
+
         function aPedestalAloneIsNotACup(tc)
             [P, Pp, est, gg] = tCupFind.scene([0.55 -0.50 0.69 0]);
             wd = plantWristDepth(gg, true, P, zeros(120, 160));   % latched: the cup is in the hand, not drawn
@@ -46,7 +73,7 @@ classdef tCupFind < matlab.unittest.TestCase
             Pp = perceptionParams(); K = planningParams(); A = armTaskParams();
             pB = [0; 0; 0.55];
             truth = [ped(1); ped(2); ped(3) + p.cup.grip_height];
-            est = struct('p_WB', pB, 'q_WB', [1; 0; 0; 0], 'p_tcp', [0.5; 0; 0.6], 'q_tcp', [1; 0; 0; 0], 'gripper_q', 0.8);
+            est = struct('p_WB', pB, 'q_WB', [1; 0; 0; 0], 'p_tcp', [0.5; 0; 0.6], 'q_tcp', [1; 0; 0; 0], 'gripper_q', 0.8, 'held_object', ObjectId.NONE);
             g = graspPlanInit();
             [~, g] = graspPlan(g, 0, est, tCupFind.noObjects(), K.grasp, K.tpl.ee);
             q = [-1 1.0 -1.0 0 0 0]';

@@ -40,6 +40,10 @@ E.cup.freeboard = p.cup.freeboard;           % m
 k1 = 1.841;                                  % first cylindrical-tank mode
 E.cup.wn = sqrt(p.g * k1 / E.cup.R * tanh(k1 * p.cup.water_height / E.cup.R));   % rad/s, ~21.2
 E.cup.zeta = 0.02;                           % ASSUMED, same nominal value as the plant (0.01 to 0.05)
+% cup in the hand, from the arm torques (heldCup.m). Replay of the missions: 0.03 to 0.05 kg with an empty
+% hand at rest (up to 0.15 walking), 0.42 to 0.61 kg with the cup (at least 0.16 walking)
+E.held = struct('com', p.robot.tcp_offset(:) + [0; 0; p.cup.height / 2 - 0.03], 'closed', p.cup.grip_closed, ...
+    'tau', 0.5, 'm_on', 0.25, 'm_off', 0.12, 'den_min', 1);   % com m (as armTaskParams C.pay_com), tau s, m_* kg
 % outputs
 W = controlWParams();
 E.com_B = W.com_B;                           % m, CoM in the base frame, stand posture

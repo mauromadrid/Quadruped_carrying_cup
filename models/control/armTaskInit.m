@@ -3,6 +3,7 @@ function sa = armTaskInit()
 %#codegen
 sa.active = false;
 sa.q = zeros(6, 1);
+sa.back = false;                      % folding again after a GRASP
 sa.t0 = 0;                            % GRASP: start time
 sa.qik = zeros(6, 1);                 % GRASP: inverse kinematics solution
 sa.qd = zeros(6, 1);

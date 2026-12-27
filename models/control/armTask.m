@@ -19,7 +19,7 @@ info = struct('err', zeros(2, 1), 'c', zeros(3, 1));
 qa = est.q(13:18);
 RB = quatToR(est.q_WB);
 if ee.task == EeTask.CARRY_CUP
-    sa.active = false;
+    sa.active = false; sa.back = false;
     sa.ref.init = false;
     [cmd, sa.carry] = armCarry(sa.carry, t, cmd, est, ee, A, P.dt, fh, cup.slosh_rate(:) * double(cup.active));
     return
@@ -33,6 +33,7 @@ if ee.task == EeTask.GRASP && any(ee.p(:) ~= 0)   % a zero pose: the plan has no
         sa.qd = zeros(6, 1);
         sa.active = true;
     end
+    sa.back = true;                          % whatever comes next, but CARRY_CUP, starts from here
     sa.ref.init = false;
     pD = RB' * (ee.p(:) - est.p_WB(:));
     RD = RB' * quatToR(ee.q);
@@ -52,6 +53,11 @@ if ee.task == EeTask.GRASP && any(ee.p(:) ~= 0)   % a zero pose: the plan has no
         qd = zeros(6, 1);
     end
     q = sa.q + dq;
+    if ee.t_hit < 3
+        % empty hand: the speed of the command itself, smoothed. The path's speed, zeroed whenever the step was cut,
+        % switched on and off at every 50 Hz sample, and its derivative asked for full torque each time
+        qd = sa.qd + min(P.dt / A.grasp_tau, 1) * ((q - sa.q) / P.dt - sa.qd);
+    end
     sa.q = q;
     cmd.q_des(13:18) = q;
     cmd.qd_des(13:18) = qd;
@@ -62,6 +68,7 @@ if ee.task == EeTask.GRASP && any(ee.p(:) ~= 0)   % a zero pose: the plan has no
         cmd.kd(13:18) = A.carry.kd;
     end
     qdd = (qd - sa.qd) / P.dt;
+    if ee.t_hit < 3, qdd = zeros(6, 1); end
     sa.qd = qd;
     m = 0;
     if ee.t_hit >= 3 && est.gripper_q < A.grip_closed
@@ -76,6 +83,12 @@ if ee.task == EeTask.GRASP && any(ee.p(:) ~= 0)   % a zero pose: the plan has no
     return
 end
 if ee.task ~= EeTask.STRIKE
+    if sa.back                               % after a pick-up without the cup: fold slowly, not in one swing
+        dq = cmd.q_des(13:18) - sa.q;
+        sa.q = sa.q + dq * min(A.fold_dq / max(max(abs(dq)), 1e-9), 1);
+        sa.back = max(abs(dq)) > A.fold_dq;
+        cmd.q_des(13:18) = sa.q;
+    end
     sa.active = false;
     sa.ref.init = false;
     return

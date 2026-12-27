@@ -11,6 +11,8 @@ function [obj, s] = cupFind(s, wd, est, obj, P)
 %   P.cup_height below the cup top, and a cup needs at least P.n_ring points of
 %   it around it (rejects the edge of the pedestal top itself). Detections are averaged over frames
 %   (running mean with P.n_avg frames); seen once P.n_min frames agree.
+%   A cup that should be in the middle of the image but is not found in P.n_lost
+%   frames in a row is no longer seen (its last position stays in obj.p).
 %   s: from cupFindInit.
 %#codegen
 H = size(wd.depth, 1); W = size(wd.depth, 2);
@@ -58,6 +60,7 @@ if n > 20
     end
 end
 if found
+    s.miss = 0;
     if s.n > 0 && norm(c - s.p) > P.jump
         % somewhere else: a rival track, which takes over once it has more frames. One wrong
         % sighting (the cup cut off by the image edge, hand 11 cm away) wiped a track of 10
@@ -72,6 +75,13 @@ if found
         s.n = min(s.n + 1, P.n_avg);
         s.p = s.p + (c - s.p) / s.n;
         s.nr = 0;
+    end
+end
+if ~found && s.n > 0
+    e = RS' * (s.p - pS);                       % where it should be, optical frame
+    if e(3) > P.near_lost && abs(e(1)) < 0.6 * e(3) * tan(P.wrist.hfov / 2) && abs(e(2)) < 0.6 * e(3) * tan(P.wrist.vfov / 2)
+        s.miss = s.miss + 1;
+        if s.miss >= P.n_lost, s.n = 0; s.nr = 0; s.miss = 0; end
     end
 end
 obj.p(:, 1) = s.p;

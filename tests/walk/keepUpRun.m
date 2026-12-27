@@ -13,6 +13,7 @@ arguments
     opts.Name (1,:) char = ''            % its name, default from the settings
     opts.Rebuild (1,:) char {mustBeMember(opts.Rebuild, {'auto', 'force', 'off'})} = 'auto'
 end
+ensurePlant();                     % the first flight of a fresh clone builds the plant
 cfg = defaultCfg();
 cfg.plant = 'SIM'; cfg.controller = opts.Controller; cfg.planning = 'REAL';
 cfg.perception = 'REAL'; cfg.mission = 'STUB';
