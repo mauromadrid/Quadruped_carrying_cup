@@ -55,6 +55,30 @@ classdef tPlanningStep < matlab.unittest.TestCase
     end
 
     methods (Test)
+        function crawlStopsWithAllFeetDown(tc)
+            % asked to stand in the middle of a swing: the swing is finished, no foot lifts
+            % after it, and the body's shift returns to the middle without a step
+            P = tc.P; dt = P.dt; s = planningInit(); m = tc.mission; m.gait = GaitType.CRAWL;
+            asked = false; tStop = NaN; p = zeros(0, 2); last = NaN;
+            for k = 1:500
+                t = (k - 1) * dt;
+                e = tc.est; e.p_WB = s.p_ref; e.v_WB = s.v_ref; e.com_W = s.p_ref;
+                e.p_feet(1:2, :) = s.p_ref(1:2) + P.p_nom(1:2, :);
+                if t > 4 && ~asked && any(t >= s.t_lo + 0.1 & t < s.t_td - 0.1)
+                    m.mode = MissionMode.STAND; m.gait = GaitType.STAND; asked = true; tEnd = max(s.t_td(s.t_lo < t & s.t_td > t));
+                end
+                [g, ~, b, ~, ~, s] = planningStep(s, t, e, m, tc.stairs, P);
+                if asked && any(~g.stance), last = t; end
+                if asked && isnan(tStop) && s.gait == 0, tStop = t; end
+                if asked, p(end + 1, :) = b.p_now(1:2)'; end %#ok<AGROW>
+            end
+            tc.verifyLessThan(last, tEnd + dt / 2, 'the swing under way is the last one');
+            tc.verifyGreaterThan(last, tEnd - 2 * dt, 'and it is finished');
+            tc.verifyLessThan(tStop, tEnd + 2 * dt);
+            tc.verifyLessThan(max(vecnorm(diff(p), 2, 2)) / dt, 0.30, 'no step in the body path');
+            tc.verifyLessThan(norm(s.shift), 1e-3, 'the body is back in the middle');
+        end
+
         function standHasNoSwing(tc)
             m = tc.mission;
             m.gait = GaitType.STAND;
@@ -96,6 +120,131 @@ classdef tPlanningStep < matlab.unittest.TestCase
             tc.verifyLessThan(rms(slope(k, :) - vMid(k, :), 'all'), 0.01);
             tc.verifyLessThan(rms(log.dx(k, :), 'all'), 0.03);
         end
+        function bodyGoesOverTheMiddleForRearStepsGoingDown(tc)
+            % with the cup: at the end of a rear foot's swing the planned body is over the middle of
+            % the other three feet, and the nose goes down slowly
+            P = tc.P; dt = P.dt; st = tc.stairs; st.detected = true; st.n_steps = int32(6); st.direction = [1; 0]; st.landing_z = [0; 1.02];
+            for k = 1:6, st.nosing(:, 1, k) = [0.6 + 0.28 * k; -0.6; 0.17 * k]; st.nosing(:, 2, k) = [0.6 + 0.28 * k; 0.6; 0.17 * k]; end
+            st.riser_h(1:6) = 0.17; st.tread_d(1:5) = 0.28;
+            m = tc.mission; m.mode = MissionMode.DESCEND; m.gait = GaitType.CRAWL; m.goal_pose = [0; 0; P.h_stand; 0]; m.ee_task = EeTask.CARRY_CUP;
+            s = planningInit(); e = tc.est; e.contact(:) = true; e.p_WB = [3.1; 0; 1.02 + P.h_stand];
+            e.p_feet(1, :) = P.p_nom(1, :) + 3.1; e.p_feet(3, :) = 1.02 + P.r_foot; e.com_W = e.p_WB;
+            pTd = e.p_feet; was = true(4, 1); off = []; pit = 0;
+            for k = 1:900
+                [g, fh, b, ~, ~, s] = planningStep(s, (k - 1) * dt, e, m, st, P);
+                for i = 1:4
+                    if ~g.stance(i), pTd(:, i) = fh.p_touchdown(:, i); end
+                    if g.stance(i) && ~was(i)
+                        o = setdiff(1:4, i);
+                        if i > 2, off(end + 1) = norm(pNow(1:2) - mean(e.p_feet(1:2, o), 2)); end %#ok<AGROW>
+                        e.p_feet(:, i) = pTd(:, i);
+                    end
+                end
+                was = g.stance; pNow = b.p_now; e.p_WB = b.p_now; e.v_WB = b.v_now; e.com_W = b.p_now; pit(end + 1) = s.pitch; %#ok<AGROW>
+            end
+            tc.verifyGreaterThan(numel(off), 5);
+            tc.verifyLessThan(max(off), 0.03);       % 0.023; with shift_rear 0.8 it was 0.052
+            tc.verifyLessThan(max(-diff(pit)) / dt, P.pitch_rate_dn + 1e-6);
+            tc.verifyGreaterThan(max(pit), 0.3);
+        end
+
+        function farRearFootStepsFirstGoingDown(tc)
+            % on the top landing one rear foot stands 18 cm further from the edge: stepping second,
+            % with the body already back, its knee folded to the stop (EKF seed 14)
+            P = tc.P; dt = P.dt; st = tc.stairs; st.detected = true; st.n_steps = int32(6); st.direction = [1; 0]; st.landing_z = [0; 1.02];
+            for k = 1:6, st.nosing(:, 1, k) = [0.7 + 0.28 * k; -0.6; 0.17 * k]; st.nosing(:, 2, k) = [0.7 + 0.28 * k; 0.6; 0.17 * k]; end
+            st.riser_h(1:6) = 0.17; st.tread_d(1:5) = 0.28;
+            x = [2.73 2.55; 2.55 2.55; 2.55 2.73; 2.73 2.55]; goal = [0 0 0 4.5]; want = [3 4 4 4]; order = {[3 1 4 2], [4 2 3 1], [4 2 3 1], [4 2 3 1]};
+            for c = 1:4                                    % right one far, both level, left one far, right one far but walking on
+                m = tc.mission; m.gait = GaitType.CRAWL; m.goal_pose = [goal(c); 0; P.h_stand; 0]; m.ee_task = EeTask.CARRY_CUP;
+                s = planningInit(); s.cup.ready = true; e = tc.est; e.contact(:) = true; e.p_WB = [2.97; 0; 1.02 + P.h_stand];
+                e.p_feet = P.p_nom + [2.97; 0; 0]; e.p_feet(3, :) = 1.02 + P.r_foot; e.p_feet(1, 3:4) = x(c, :); e.com_W = e.p_WB;
+                Pc = P; Pc.hold_max = 0; seq = []; was = true(4, 1); pTd = e.p_feet;
+                for k = 1:400
+                    [g, fh, b, ~, ~, s] = planningStep(s, (k - 1) * dt, e, m, st, Pc);
+                    for i = 1:4
+                        if ~g.stance(i), pTd(:, i) = fh.p_touchdown(:, i); end
+                        if g.stance(i) && ~was(i), e.p_feet(:, i) = pTd(:, i); end
+                        if ~g.stance(i) && was(i), seq(end + 1) = i; end %#ok<AGROW>
+                    end
+                    was = g.stance; e.p_WB = b.p_now; e.v_WB = b.v_now; e.com_W = b.p_now;
+                    if numel(seq) == 4, break, end
+                end
+                tc.verifyEqual(seq(1), want(c)); tc.verifyEqual(seq, order{c});
+            end
+        end
+
+        function gaitsHaveTheSameFields(tc)
+            % the planner copies one gait struct onto another: other fields, or another order, and
+            % the Simulink build fails, which plain MATLAB does not notice
+            for g = {'crawl', 'crawl_down', 'crawl_cup', 'crawl_cup_up', 'trot_st'}
+                tc.verifyEqual(fieldnames(tc.P.(g{1})), fieldnames(tc.P.trot), g{1});
+            end
+        end
+
+        function bodyStaysInFrontOfTheRearFeetGoingDown(tc)
+            % with the cup, front left foot in the air, the other front foot only 18 cm in front of the
+            % line of the rear feet (a tread away): the body goes further forward than the middle
+            P = tc.P; dt = P.dt; st = tc.stairs; st.detected = true; st.n_steps = int32(6); st.direction = [1; 0]; st.landing_z = [0; 1.02];
+            for k = 1:6, st.nosing(:, 1, k) = [0.6 + 0.28 * k; -0.6; 0.17 * k]; st.nosing(:, 2, k) = [0.6 + 0.28 * k; 0.6; 0.17 * k]; end
+            st.riser_h(1:6) = 0.17; st.tread_d(1:5) = 0.28;
+            m = tc.mission; m.mode = MissionMode.DESCEND; m.gait = GaitType.CRAWL; m.goal_pose = [0; 0; P.h_stand; 0]; m.ee_task = EeTask.CARRY_CUP;
+            F = [2.54 2.74 2.29 2.03; -0.27 0.24 -0.24 0.27; 1.02 1.02 0.85 0.68]; F(3, :) = F(3, :) + P.r_foot;   % seed 20 at 62.8 s
+            n = [F(2, 4) - F(2, 3); F(1, 3) - F(1, 4)]; n = n / norm(n); d = zeros(1, 2);
+            for c = 1:2
+                Pc = P; if c == 2, Pc.crawl_cup.rear_min = 0; end
+                s = planningInit(); s.slow = true; e = tc.est; e.contact(:) = true; e.p_WB = [2.36; 0; 1.02 + P.h_stand]; e.p_feet = F; e.com_W = e.p_WB; x = [];
+                for k = 1:600
+                    [g, ~, b, ~, ~, s] = planningStep(s, (k - 1) * dt, e, m, st, Pc);
+                    e.p_WB = b.p_now; e.v_WB = b.v_now; e.com_W = b.p_now;
+                    if ~g.stance(2), x = b.p_now(1:2); elseif ~isempty(x), break, end
+                end
+                tc.assertNotEmpty(x, 'the front left foot steps');
+                d(c) = abs(n' * (x - F(1:2, 3)));
+            end
+            tc.log(1, sprintf('distance to the rear line %.3f m, without the rule %.3f', d));
+            tc.verifyGreaterThan(d(1), d(2) + 0.015);
+        end
+
+        function nextFootWaitsForTheBodyGoingDown(tc)
+            % crawl down with the cup: with the body still on the wrong side of the next
+            % support triangle the foot stays down, at most P.hold_max; once it is over it, it lifts
+            P = tc.P; dt = P.dt; st = tc.stairs; st.detected = true; st.n_steps = int32(6); st.direction = [1; 0]; st.landing_z = [0; 1.02];
+            for k = 1:6, st.nosing(:, 1, k) = [0.6 + 0.28 * k; -0.6; 0.17 * k]; st.nosing(:, 2, k) = [0.6 + 0.28 * k; 0.6; 0.17 * k]; end
+            st.riser_h(1:6) = 0.17; st.tread_d(1:5) = 0.28;
+            m = tc.mission; m.mode = MissionMode.DESCEND; m.gait = GaitType.CRAWL; m.goal_pose = [0; 0; P.h_stand; 0];
+            tSw = nan(1, 3); len = nan(1, 3); tLift = zeros(1, 3); way = zeros(1, 3);
+            for c = 1:3                                    % body over the triangle, late by 0.2 s, never there
+                s = planningInit(); s.slow = true; e = tc.est; e.contact(:) = true;
+                e.p_WB = [3.4; 0; 1.02 + P.h_stand]; e.p_feet(1, :) = P.p_nom(1, :) + 3.4; e.p_feet(3, :) = 1.02 + P.r_foot;
+                tLift(c) = NaN; tFirst = P.crawl.t_start + 1.0; j = 0; was = true(4, 1);
+                for k = 1:400
+                    t = (k - 1) * dt;
+                    [~, jn] = min(s.t_lo(:) + 1e6 * (s.t_lo(:) <= t));
+                    off = 0.3 * (e.p_feet(1:2, 5 - jn) - e.p_WB(1:2));  % the step before: the body is there
+                    if j > 0
+                        off = e.p_feet(1:2, 5 - j) - e.p_WB(1:2);       % the foot diagonally opposite: well inside
+                        off = 0.3 * off;
+                        if c == 3 || c == 2 && t < tDue + 0.2, off = -off; end
+                    end
+                    e.com_W = e.p_WB + [off; 0];
+                    [g, ~, ~, ~, ~, s] = planningStep(s, t, e, m, st, P);
+                    if j == 0 && t > tFirst && all(g.stance)
+                        [tDue, j] = min(s.t_lo); tDue = tDue - P.hold_lead; x0 = s.p_ref(1); t0 = tDue + P.hold_lead;
+                    end
+                    if any(~g.stance) && all(was), tSw(c) = t; end
+                    if all(g.stance) && ~all(was), len(c) = t - tSw(c); end
+                    was = g.stance;
+                    if j > 0 && ~g.stance(j), tLift(c) = t - t0; way(c) = x0 - s.p_ref(1); break, end
+                end
+            end
+            tc.verifyEqual(tLift(1), 0, 'AbsTol', 1.5 * dt, 'no wait when the body is there');
+            tc.verifyEqual(tLift(2), 0.2, 'AbsTol', 2.5 * dt, 'waits until the body is there');
+            tc.verifyEqual(tLift(3), P.hold_max, 'AbsTol', 2.5 * dt, 'but not for ever');
+            tc.verifyEqual(len, (1 - P.crawl_down.duty) * P.crawl_down.period * [1 1 1], 'AbsTol', 0.021, 'the swing before keeps its length');
+            tc.verifyLessThan(abs(way(3) - way(1)), 0.005, 'the path waits as well');
+        end
+
         function cupGoesDownStairsWithSlowerSwings(tc)
             % stands until the cup is in place, then 0.50 s swings with the
             % goal down the stairs (seen from the start or mid-crawl), the
@@ -106,6 +255,7 @@ classdef tPlanningStep < matlab.unittest.TestCase
             m.goal_pose(1) = 20;
             st = tc.stairs; st.detected = true;
             up = (1 - tc.P.crawl_cup_up.duty) * tc.P.crawl_cup_up.period;
+            tc.P.hold_max = 0;                             % the feet stay behind in runFor: no body over them to wait for
             for c = [-1 1 -1; 0 0 8; 0.50 up 0.50]
                 st.direction = [c(1); 0];
                 log = tc.runFor(m, 16, st, c(2));

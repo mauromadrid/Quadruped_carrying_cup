@@ -3,6 +3,8 @@ function m = missionCmd(mode, nSwitch, P, carry)
 %   WALK: P.walk_gait to P.goal. APPROACH_PEDESTAL: crawl to P.approach.
 %   PICK_CUP: stand, arm task GRASP on the cup (the arm plan closes the
 %   gripper, graspPlan). CLIMB: crawl to P.goal_top carrying the cup (CARRY_CUP).
+%   STAND with the cup in the hand (chart state AT_TOP): stand on the top landing.
+%   DESCEND: crawl backward (still facing up the stairs) to P.goal_bottom.
 %   carry: the cup is in the hand (from CLIMB on): CARRY_CUP also once DONE.
 %#codegen
 if nargin < 4, carry = 0; end
@@ -24,6 +26,13 @@ elseif mode == MissionMode.PICK_CUP
 elseif mode == MissionMode.CLIMB
     m.gait = GaitType.CRAWL;
     m.goal_pose = P.goal_top;
+elseif mode == MissionMode.DESCEND
+    m.gait = GaitType.CRAWL;
+    m.goal_pose = P.goal_bottom;
+elseif mode == MissionMode.STAND && carry > 0.5
+    m.goal_pose = P.goal_top;
+elseif mode == MissionMode.DONE && carry > 0.5
+    m.goal_pose = P.goal_bottom;
 end
 m.weight_set = TaskWeightSet.DEFAULT;
 if mode == MissionMode.SCAN

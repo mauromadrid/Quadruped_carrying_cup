@@ -13,4 +13,6 @@ c.a = zeros(3, 1);
 c.z = [0; 0; 1];          % cup axis, W
 c.th = 0;                 % smoothed carry pitch (rad) and its rate
 c.thd = 0;
+c.bk = 0;                 % m, how much closer the cup is carried going down backward, and its rate
+c.bkd = 0;
 end

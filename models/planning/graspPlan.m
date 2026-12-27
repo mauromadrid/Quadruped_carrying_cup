@@ -15,8 +15,9 @@ function [ee, g] = graspPlan(g, t, est, obj, K, ee)
 %     starts where the hand already is; then 6 done (held).
 %   Each move is a minimum-jerk blend of position and orientation (slerp) over
 %   its duration; the reference carries its velocity in ee.twist.
-%   The grip point is the camera's estimate taken when phase 1 starts (the
-%   camera looks along the hand, so close in it may lose the cup).
+%   The grip point is the camera's estimate taken when phase 1 starts, and
+%   again when phase 2 starts, if it moved less than K.regrip (the camera looks
+%   along the hand, so closer in it may lose the cup).
 %#codegen
 if ~g.init
     g.init = true;
@@ -42,7 +43,12 @@ switch g.phase
             g = nextPhase(g, t, K.d_pre, K.h_pre);
         end
     case 1
-        if el >= dur(2), g = nextPhase(g, t, 0, 0); end
+        if el >= dur(2)
+            % the hand has come closer since: the newest position, unless it is another object.
+            % With the one from the start of this phase, 2.4 cm off, the hand closed beside the cup (EKF seed 20)
+            if obj.seen(1) && norm(obj.p(:, 1) - g.grip) < K.regrip, g.grip = obj.p(:, 1); end
+            g = nextPhase(g, t, 0, 0);
+        end
     case 2
         if el >= dur(3)
             g.phase = 3; g.t0 = t; g.p0 = g.p1; g.q0 = g.q1;

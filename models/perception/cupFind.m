@@ -11,7 +11,7 @@ function [obj, s] = cupFind(s, wd, est, obj, P)
 %   P.cup_height below the cup top, and a cup needs at least P.n_ring points of
 %   it around it (rejects the edge of the pedestal top itself). Detections are averaged over frames
 %   (running mean with P.n_avg frames); seen once P.n_min frames agree.
-%   s: struct('n', 0, 'p', zeros(3, 1), 'yaw', 0) from cupFindInit.
+%   s: from cupFindInit.
 %#codegen
 H = size(wd.depth, 1); W = size(wd.depth, 2);
 Rg = quatToR(est.q_tcp);
@@ -59,10 +59,20 @@ if n > 20
 end
 if found
     if s.n > 0 && norm(c - s.p) > P.jump
-        s.n = 0;                           % a different object: start again
+        % somewhere else: a rival track, which takes over once it has more frames. One wrong
+        % sighting (the cup cut off by the image edge, hand 11 cm away) wiped a track of 10
+        % frames that was right to 4 mm (mission, EKF seed 20)
+        if s.nr > 0 && norm(c - s.pr) > P.jump, s.nr = 0; end
+        s.nr = s.nr + 1;
+        s.pr = s.pr + (c - s.pr) / s.nr;
+        if s.nr > s.n
+            s.n = min(s.nr, P.n_avg); s.p = s.pr; s.nr = 0;
+        end
+    else
+        s.n = min(s.n + 1, P.n_avg);
+        s.p = s.p + (c - s.p) / s.n;
+        s.nr = 0;
     end
-    s.n = min(s.n + 1, P.n_avg);
-    s.p = s.p + (c - s.p) / s.n;
 end
 obj.p(:, 1) = s.p;
 obj.q(:, 1) = [1; 0; 0; 0];

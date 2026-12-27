@@ -94,6 +94,27 @@ classdef tCupCarry < matlab.unittest.TestCase
             tc.verifyGreaterThan(rw(1), rw(2) + 0.06);
             tc.verifyEqual(settledOffset(tc, deg2rad(30), tc.K), settledOffset(tc, deg2rad(30), K0));
         end
+        function cupIsCarriedCloserGoingDownBackward(tc)
+            % nose up 30 deg: closer to the body only when walking backward, and without a jolt
+            est = tc.est; est.q_WB = [1; 0; 0; 0]; est.q(13:18) = tc.K.q_home(:);
+            x = zeros(1, 3); aMax = zeros(1, 3); vx = [-0.08 0.08 0];
+            for c = 1:3
+                est.p_WB = [0; 0; 0.55]; est.p_tcp = est.p_WB + armFk(est.q(13:18));
+                cp = cupPlanInit(); ee = stubData('EeRefBus'); v = 0;
+                for k = 1:600
+                    if k > 150, v = v + min(max(vx(c) - v, -0.01), 0.01); end      % 0.5 m/s^2
+                    pitch = min(max((k - 200) * 0.01, 0), deg2rad(30));
+                    [ee, cp] = cupPlan(cp, (k - 1) * 0.02, est, est.p_WB, [v; 0; 0], 0, 0, pitch, tc.K, ee);
+                    if k > 150, aMax(c) = max(aMax(c), norm(ee.acc(1:3))); end
+                    est.p_WB(1) = est.p_WB(1) + v * 0.02;
+                end
+                x(c) = ee.p(1) - est.p_WB(1);
+            end
+            tc.verifyEqual(x(2), x(3), 'AbsTol', 0.005);
+            tc.verifyEqual(x(2) - x(1), tc.K.back_dn * tc.K.k_pitch * deg2rad(30), 'AbsTol', 0.01);
+            tc.verifyLessThan(aMax(1), aMax(2) + 0.1);
+        end
+
         function pitchRampDoesNotStepTheTiltRate(tc)
             % the planner's pitch ramps at 0.5 rad/s, on and off
             est = tc.est; est.q_WB = [1; 0; 0; 0]; est.p_WB = [0; 0; 0.55];

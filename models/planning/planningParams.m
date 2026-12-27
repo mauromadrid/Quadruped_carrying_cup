@@ -24,16 +24,19 @@ P.p_nom(1, :) = P.com_B(1) + halfX * [1 1 -1 -1];
 P.p_nom(2, :) = P.com_B(2) + halfY * [-1 1 -1 1];
 P.trot.period = 0.5;  P.trot.duty = 0.5;  P.trot.off = [0 0.5 0.5 0];
 P.trot.apex = 0.08;   P.trot.vmax = 0.5;
-P.trot.shift = 0;     P.trot.tau_shift = 0.12;  P.trot.t_start = 0.04;  P.trot.shift_w = 7;   % same fields as crawl (codegen)
+P.trot.shift = 0;  P.trot.shift_rear = 0;  P.trot.rear_min = 0;     P.trot.tau_shift = 0.12;  P.trot.t_start = 0.04;  P.trot.shift_w = 7;   % same fields as crawl (codegen)
 P.crawl.period = 1.8; P.crawl.duty = 1 - 0.28 / 1.8;   % 0.28 s swings, 0.17 s on four feet (was 3.2 s, 0.32 s swings: 0.09 m/s up S17, now 0.165;
                                               % 0.20 s swings spun the knees past their 14 rad/s, 1.2 s cycles put a shin into a step)
 P.crawl.off = [0 0.5 0.25 0.75];             % RL -> FL -> RR -> FR
 P.crawl.apex = 0.10;  P.crawl.vmax = 0.06;
 P.crawl.shift = 0.8;                          % fraction of the way to the support-triangle centroid
+P.crawl.shift_rear = 0.8;                     % the same for the swing of a rear foot
+P.crawl.rear_min = 0;                         % m, swing of a front foot: centre of mass aimed at least this far in front of the line of the rear feet (0 = middle of the other three)
 P.shift_horizon = true;                       % crawl: x_ref over the MPC horizon carries the coming body shifts
 P.shift_rate = 100;                           % m/s, max speed of the crawl body shift (0.2 tried with accurate swing feet: still fell on S17)
 P.shift_w = 14;                               % rad/s (> 0: on; the rate is per gait, G.shift_w), crawl body shift as a critically damped second-order motion whose speed
                                               % goes into the body reference (0 = low-pass with tau_shift and no speed: the body was braked while shifting)
+P.shift_w_stop = 4;                           % rad/s, the same when the crawl has stopped: the body goes back to the middle over the four feet
 P.crawl.tau_shift = 0.12;                     % s, low-pass of the body shift (world-frame offset from p_ref)
 P.crawl.t_start = 0.5;                        % s, body shift before the first liftoff
 P.crawl.shift_w = 14;                         % rad/s, the body shift fits in the 0.17 s on four feet (7 with the 3.2 s cycle)
@@ -77,6 +80,13 @@ P.crawl_cup_up = P.crawl;                    % climbing with the cup: between th
 P.crawl_cup_up.period = 2.15;  P.crawl_cup_up.duty = 1 - 0.30 / 2.15;  P.crawl_cup_up.shift_w = 10;
 P.crawl_cup = P.crawl;
 P.crawl_cup.period = 3.6;  P.crawl_cup.duty = 1 - 0.50 / 3.6;  P.crawl_cup.shift_w = 7;
+P.crawl_cup.shift_rear = 1;                  % with 0.8 the planned centre of mass was only 1 to 6 cm inside the triangle, the real one 0
+P.crawl_cup.rear_min = 0.10;                 % 6 cm (the middle, front feet close to the rear ones) let the body tip backward when the front foot landed (EKF seed 20)
+P.first_far = 0.05;                          % m, start of the crawl down: the rear right foot goes first if it stands this much further from the edge than the left one
+P.hold_max = 2.0;                             % s, crawl down: a foot waits at most this long for the body to get over the other three (0 = off). With 0.5 the body was just turning back when the foot lifted (EKF seed 20)
+P.hold_lead = 0.12;                           % s before the liftoff, when that is checked (the foot is still loaded)
+P.hold_tc = 0.25;                             % s, body speed counted for this long: sqrt(height / g)
+P.hold_margin = 0.01;                         % m inside the triangle. 100 steps on S17: -3 cm and less in the bad ones, 0 to 10 cm in the good ones
 P.k_goal = 1.0;                               % 1/s, speed per metre to the goal
 P.a_top = 0.4;                               % m/s^2, trot at the top of a climb: braking toward the goal
 P.k_top = 3.0;                               % 1/s, and speed per metre over the last few cm
@@ -88,6 +98,7 @@ P.yaw_rate_max = 0.4;                         % rad/s
 P.z_rate = 0.15;                              % m/s, stand-up / height change
 P.z_rate_trot = 0.45;                         % m/s, trotting on stairs (0.56 m/s on 31 deg stairs rises 0.34 m/s)
 P.pitch_rate = 0.5;                           % rad/s, body pitch reference rate on stairs
+P.pitch_rate_dn = 0.2;                        % rad/s, nose down on the way down with the cup
 P.pitch_gain = 1.0;                           % body pitch = this share of the stair slope (0.75 fell on the first step)
 P.pitch_over = deg2rad(3);                     % going down, the body tilts at most this much more than the stairs
 P.fh_bias = 0.05;                             % m, foothold zone choice biased this far in the direction of travel
@@ -156,12 +167,12 @@ qh = [0; 1.45; -0.65; -0.8; 0; 0];             % carry posture: joints for the c
 for i = 1:50
     qh = armIkStep(qh, A.carry.home(:), eye(3), zeros(3, 1), zeros(3, 1), A.tcp, 2);
 end
-P.cup = struct('home', A.carry.home, 'q_home', qh, 'k_pitch', A.carry.k_pitch, 'fwd_dn', 0.35, 'w_th', 5, 'w', 5, 't_deploy', 2.5, 't_settle', 0.5, 'tau_d', 2, ...
-    'dt', P.dt, 'g', p.g);                    % w rad/s, times s; fwd_dn m per rad of carry pitch, nose down
+P.cup = struct('home', A.carry.home, 'q_home', qh, 'k_pitch', A.carry.k_pitch, 'fwd_dn', 0.35, 'back_dn', 0.2, 'w_back', 2, 'w_th', 5, 'w', 5, 't_deploy', 2.5, 't_settle', 0.5, 'tau_d', 2, ...
+    'dt', P.dt, 'g', p.g);                    % w rad/s, times s; fwd_dn m per rad of carry pitch, nose down; back_dn the same toward the body, nose up on the way down
 % pick-up arm path (graspPlan.m, CUP-08): the cup is looked for where the
 % mission plan says the pedestal is (prior), not where it really is
 pm = p.mission.pedestal_area;
-P.grasp = struct('prior', [mean(pm(1:2)); mean(pm(3:4)); p.pedestal.pose(3) + p.cup.grip_height], ...
+P.grasp = struct('regrip', 0.05, 'prior', [mean(pm(1:2)); mean(pm(3:4)); p.pedestal.pose(3) + p.cup.grip_height], ...
     'd_look', 0.22, 'h_look', 0.16, 'wrist', p.sensors.wrist.xyz, 't_look', 2.5, ...
     'd_pre', 0.10, 'h_pre', 0.02, 't_pre', 2.0, 't_in', 1.5, 'closed', p.cup.grip_closed, ...
     't_close', 0.4, 'lift', 0.06, 't_lift', 1.5, 'home', A.carry.home, 't_move', 4.0, 'dt', P.dt);

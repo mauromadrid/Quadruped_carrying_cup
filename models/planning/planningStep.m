@@ -44,9 +44,15 @@ if mission.ee_task == EeTask.CARRY_CUP && ~s.cup.ready
     want = 0;                               % stand until the cup is in its carry position
 end
 if want ~= s.gait
-    if s.gait == 0 || want == 0 || ~anySwing(s, t)
+    % the crawl stops only with all feet down: stopped with a foot in the air, the body moved back
+    % to the middle over three feet and the late foot's landing jolted the legs (43 % of a joint's limit)
+    if s.gait == 0 || (want == 0 && s.gait ~= 2) || ~anySwing(s, t)
         s.gait = want;
         s.t0 = t + P.t_start;
+        s.ph = 0;
+        if want == 2 && firstRear(est, mission, stairs) > P.first_far
+            s.ph = 0.5;
+        end
         if want == 2
             s.t0 = t + P.crawl.t_start;     % let the body shift over the first support triangle
         end
@@ -78,7 +84,7 @@ if s.gait == 1
 elseif slow && ~s.slow
     if s.gait == 2 && t >= s.t0             % already crawling: keep the gait phase
         tau = (t - s.t0) / Gu.period;
-        ph = tau + Gu.off(:);
+        ph = tau + Gu.off(:) + s.ph;
         if all(ph - floor(ph) < Gd.duty)    % no foot in the air or about to lift
             s.t0 = t - tau * Gd.period;
             s.slow = true;
@@ -99,12 +105,28 @@ else
 end
 walking = s.gait > 0;
 
+% Crawl down: the next foot lifts only once the body gets over the other three feet. The
+% clock lifted it anyway: with the body 9 cm behind its shift the front left foot never
+% took load, and the robot tipped over it (mission, S17 down with the cup, EKF seed 4).
+% Meanwhile the gait clock and the path stand still, the body shift goes on.
+held = false;
+if anySwing(s, t) || s.gait ~= 2
+    s.t_held = 0;
+elseif s.slow && t >= s.t0 && P.hold_max > 0 && s.t_held < P.hold_max
+    [tn, j] = min(s.t_lo + 1e6 * (s.t_lo <= t));        % (not the foot that has just landed)
+    if tn - t <= P.hold_lead && stepMargin(est, j, P.hold_tc) < P.hold_margin
+        held = true;
+        s.t_held = s.t_held + dt;
+        s.t0 = s.t0 + dt;
+    end
+end
+
 % --- per-leg schedule ----------------------------------------------------------
 phase = zeros(4, 1);
 for i = 1:4
     inSwing = t >= s.t_lo(i) && t < s.t_td(i);
     if walking && t >= s.t0
-        tau = (t - s.t0) / G.period + G.off(i);
+        tau = (t - s.t0) / G.period + G.off(i) + s.ph;
         ph = tau - floor(tau);
         phase(i) = ph;
         if ph < G.duty
@@ -116,7 +138,7 @@ for i = 1:4
         end
     elseif walking
         % gait starts at t0: the first liftoff of each leg
-        ph = G.off(i);
+        ph = G.off(i) + s.ph; ph = ph - floor(ph);
         dl = G.duty - ph;
         if dl <= 0
             dl = 0;
@@ -224,7 +246,9 @@ if ndv > P.a_max * dt
     dv = dv * (P.a_max * dt / ndv);
 end
 s.v_ref(1:2) = s.v_ref(1:2) + dv;
-s.p_ref(1:2) = s.p_ref(1:2) + s.v_ref(1:2) * dt;
+if ~held
+    s.p_ref(1:2) = s.p_ref(1:2) + s.v_ref(1:2) * dt;
+end
 goingDown = stairs.detected && s.v_ref(1:2)' * stairs.direction(:) < 0;
 if goingDown && s.gait == 1 && P.ref_lead_dn > 0
     % trot down: the reference waits for the body, at most P.ref_lead_dn ahead along
@@ -340,7 +364,13 @@ if (goingDown || s.gait == 1) && stairs.detected && stairs.n_steps >= 2
     slope = atan2(mean(stairs.riser_h(1:nS)), max(mean(stairs.tread_d(1:nS - 1)), 0.1));
     pitchGoal = min(max(pitchGoal, -(slope + P.pitch_over)), slope + P.pitch_over);
 end
-dp = min(max(pitchGoal - s.pitch, -P.pitch_rate * dt), P.pitch_rate * dt);
+rDn = P.pitch_rate;
+if goingDown && s.gait == 2 && cup
+    % nose down slowly: a front foot lands on the next tread, and the body has to get over the
+    % other three feet for the next step. Both need the load on the rear feet (mission, EKF seed 8)
+    rDn = P.pitch_rate_dn;
+end
+dp = min(max(pitchGoal - s.pitch, -rDn * dt), P.pitch_rate * dt);
 s.pitch = s.pitch + dp;
 zGoal = mean(zf) + P.h_stand;
 if goingDown && [cos(s.yaw) sin(s.yaw)] * stairs.direction(:) > 0
@@ -399,16 +429,13 @@ if s.gait == 2
     end
     % centroid of the three feet that stay down, from where they really are
     % (Raibert footholds land ahead of p_nom), world frame
-    c = zeros(2, 1);
-    for i = 1:4
-        if i ~= j
-            c = c + est.p_feet(1:2, i) / 3;
-        end
-    end
+    c = shiftCentre(est, j, G.rear_min);
     % aim the centre of mass, not the base, at the centroid: on the stairs the
     % body pitches nose up and the CoM (arm on top) sits behind the base, so
     % the front feet unloaded and one slipped off its tread
-    shiftGoal = G.shift * (c - s.p_ref(1:2) - comOff);
+    gs = G.shift;
+    if P.p_nom(1, j) < 0, gs = G.shift_rear; end
+    shiftGoal = gs * (c - s.p_ref(1:2) - comOff);
 end
 dsh = (shiftGoal - s.shift) * min(dt / G.tau_shift, 1);
 % rate limit: with the feet landing on target the goal jumped 15 cm when a
@@ -417,8 +444,10 @@ dsh = (shiftGoal - s.shift) * min(dt / G.tau_shift, 1);
 if norm(dsh) > P.shift_rate * dt
     dsh = dsh * (P.shift_rate * dt / norm(dsh));
 end
-if P.shift_w > 0 && s.gait == 2
-    [s.shift, s.shift_v] = shiftMove(s.shift, s.shift_v, shiftGoal, G.shift_w, dt);
+if P.shift_w > 0 && s.gait ~= 1
+    ws = P.shift_w_stop;                    % standing: back to the middle
+    if s.gait == 2, ws = G.shift_w; end
+    [s.shift, s.shift_v] = shiftMove(s.shift, s.shift_v, shiftGoal, ws, dt);
 else
     s.shift = s.shift + dsh;
     s.shift_v = zeros(2, 1);
@@ -871,6 +900,7 @@ body.q_now = [cos(yb / 2); 0; 0; sin(yb / 2)];
 qp = [cos(-s.pitch / 2); 0; sin(-s.pitch / 2); 0];       % nose up = negative rotation about body y
 body.q_now = quatMul(body.q_now, qp);
 body.v_now = s.v_ref;
+if held, body.v_now(1:2) = 0; end           % the path stands still
 body.v_now(1:2) = body.v_now(1:2) + s.shift_v;
 body.w_now = [0; 0; s.yaw_rate + rateScan];
 % crawl: the horizon carries the body shift ahead of each coming swing
@@ -889,13 +919,10 @@ for k = 1:P.n_mpc
             end
         end
         if jk > 0
-            ck = zeros(2, 1);
-            for i = 1:4
-                if i ~= jk
-                    ck = ck + est.p_feet(1:2, i) / 3;
-                end
-            end
-            gk = G.shift * (ck - s.p_ref(1:2) - comOff);
+            ck = shiftCentre(est, jk, G.rear_min);
+            gs = G.shift;
+            if P.p_nom(1, jk) < 0, gs = G.shift_rear; end
+            gk = gs * (ck - s.p_ref(1:2) - comOff);
             if P.shift_w > 0
                 [sh, shv] = shiftMove(sh, shv, gk, G.shift_w, P.dt_mpc);
             else
@@ -996,6 +1023,56 @@ function q = quatMul(a, b)
 q = [a(1) * b(1) - a(2:4)' * b(2:4); a(1) * b(2:4) + b(1) * a(2:4) + cross(a(2:4), b(2:4))];
 end
 
+function d = firstRear(est, mission, stairs)
+% Start of the crawl backward down the stairs: how much further (m) from the edge the rear
+% right foot stands than the rear left one (which normally goes first), 0 otherwise.
+d = 0;
+if stairs.detected
+    dirS = stairs.direction(:);
+    q = est.q_WB(:);
+    hd = [1 - 2 * (q(3)^2 + q(4)^2); 2 * (q(1) * q(4) + q(2) * q(3))];
+    if (mission.goal_pose(1:2) - est.p_WB(1:2))' * dirS < -0.2 && hd' * dirS > 0
+        d = (est.p_feet(1:2, 3) - est.p_feet(1:2, 4))' * dirS;
+    end
+end
+end
+
+function c = shiftCentre(est, j, rearMin)
+% Where the centre of mass goes for the swing of foot j: the middle of the other three feet.
+% Swing of a front foot: at least rearMin (m) in front of the line of the rear feet, as far as
+% half the weight on the standing front foot does it. The load comes from the rear foot on the
+% side of the swing, so the distance to the diagonal line does not change.
+w = ones(4, 1) / 3; w(j) = 0;
+if j < 3 && rearMin > 0
+    a = est.p_feet(1:2, 3); e = est.p_feet(1:2, 4) - a;
+    D = abs([-e(2) e(1)] * (est.p_feet(1:2, 3 - j) - a)) / max(norm(e), 1e-6);
+    wf = min(max(rearMin / max(D, 1e-3), 1 / 3), 0.5);
+    w(3 - j) = wf;
+    w(j + 2) = 2 / 3 - wf;
+end
+c = est.p_feet(1:2, :) * w;
+end
+
+function m = stepMargin(est, j, tc)
+% Distance (m) of the point the body is heading for (CoM plus tc times its speed)
+% inside the triangle of the feet other than j, negative outside.
+c = est.com_W(1:2) + tc * est.v_WB(1:2);
+f = zeros(2, 3); n = 0;
+for i = 1:4
+    if i ~= j && n < 3
+        n = n + 1;
+        f(:, n) = est.p_feet(1:2, i);
+    end
+end
+m = 1e9; mid = sum(f, 2) / 3;
+for k = 1:3
+    a = f(:, k); e = f(:, mod(k, 3) + 1) - a;
+    nrm = [-e(2); e(1)] / max(norm(e), 1e-6);
+    if nrm' * (mid - a) < 0, nrm = -nrm; end
+    m = min(m, nrm' * (c(:) - a));
+end
+end
+
 function b = anySwing(s, t)
 b = any(t >= s.t_lo & t < s.t_td);
 end
@@ -1005,7 +1082,7 @@ if tk < s.t0
     sw = tk >= s.t_lo(i) && tk < s.t_td(i);
     return
 end
-tau = (tk - s.t0) / G.period + G.off(i);
+tau = (tk - s.t0) / G.period + G.off(i) + s.ph;
 sw = (tau - floor(tau)) >= G.duty;
 end
 

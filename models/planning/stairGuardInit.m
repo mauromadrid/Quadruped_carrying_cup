@@ -9,5 +9,7 @@ g.n = 0;                  % steps of the model the interval comes from
 g.mean = 0;               % m, mean step height
 g.half = inf;             % m, half width of the interval
 g.dz_max = inf;           % m, largest height change of one foothold (inf: P.guard.riser_max)
+g.p_stood = zeros(3, 4);  % m, foot centres where each foot last had contact, W
+g.stood = false(4, 1);    % it has had contact
 g.rejected = 0;           % planner steps with a rejected model
 end

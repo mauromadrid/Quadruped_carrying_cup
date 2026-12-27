@@ -2,7 +2,8 @@ function buildMission()
 %BUILDMISSION Generate models/mission/mission.slx: the mission's Stateflow chart.
 %   STAND -> SCAN -> WALK -> DONE, or when the scan found stairs (the mission
 %   course, ENV-MISSION: the cup's pedestal stands before them; CUP-08, MIS-01):
-%   STAND -> SCAN -> APPROACH_PEDESTAL -> PICK_CUP -> CLIMB -> DONE; FAILED when
+%   STAND -> SCAN -> APPROACH_PEDESTAL -> PICK_CUP -> CLIMB -> AT_TOP -> DESCEND
+%   (backward, with the cup) -> DONE; FAILED when
 %   the controller reports unhealthy or the pick-up takes too long. Chart
 %   inputs are reduced signals (base height, map confidence, distances to the
 %   goals, controller health, cup seen, gripper and hand height);
@@ -12,7 +13,7 @@ mdl = 'mission';
 add_block('simulink/Sources/Digital Clock', [mdl '/clock'], 'Position', [200 10 240 30], 'SampleTime', 'TS_PLAN');
 % --- reduce the inputs -----------------------------------------------------
 addMatlabFunction(mdl, 'Inputs', [300 40 420 200], ...
-    {'function [z, conf, dist, healthy, dApp, seen, grip, lift, stairs, distTop] = fcn(est, map, diag, obj, st)', ...
+    {'function [z, conf, dist, healthy, dApp, seen, grip, lift, stairs, distTop, distBot, vHand, onFeet] = fcn(est, map, diag, obj, st)', ...
      'z = est.p_WB(3);', ...
      'conf = map.confidence;', ...
      'dist = norm(est.p_WB(1:2) - P.goal(1:2));', ...
@@ -22,7 +23,10 @@ addMatlabFunction(mdl, 'Inputs', [300 40 420 200], ...
      'grip = est.gripper_q;', ...
      'lift = est.p_tcp(3) - obj.p(3, 1);', ...
      'stairs = double(st.detected);', ...
-     'distTop = norm(est.p_WB(1:2) - P.goal_top(1:2));'}, ...
+     'distTop = norm(est.p_WB(1:2) - P.goal_top(1:2));', ...
+     'distBot = norm(est.p_WB(1:2) - P.goal_bottom(1:2));', ...
+     'vHand = norm(est.twist_tcp(1:3));', ...
+     'onFeet = double(all(est.contact));'}, ...
     {'est', 'Bus: RobotStateBus'; 'map', 'Bus: ElevationMapBus'; 'diag', 'Bus: ControlDiagBus'; 'obj', 'Bus: ObjectPosesBus'; 'st', 'Bus: StairModelBus'}, 'TS_PLAN', {'P'});
 src = {'est', 'map', 'diag', 'objects', 'stairs'};
 for i = 1:5
@@ -42,7 +46,7 @@ ch = sfroot().find('-isa', 'Stateflow.Chart', 'Path', [mdl '/MissionChart']);
 ch.ActionLanguage = 'MATLAB';
 ch.ChartUpdate = 'DISCRETE';
 ch.SampleTime = 'TS_PLAN';
-names = {'z', 'conf', 'dist', 'healthy', 'dApp', 'seen', 'grip', 'lift', 'stairs', 'distTop'};
+names = {'z', 'conf', 'dist', 'healthy', 'dApp', 'seen', 'grip', 'lift', 'stairs', 'distTop', 'distBot', 'vHand', 'onFeet'};
 for i = 1:numel(names)
     d = Stateflow.Data(ch); d.Name = names{i}; d.Scope = 'Input';
 end
@@ -55,11 +59,13 @@ st = struct();
 spec = {'STAND', 'mode = MissionMode.STAND;', [40 40]
         'SCAN',  'mode = MissionMode.SCAN;', [210 40]
         'WALK',  'mode = MissionMode.WALK;', [380 40]
-        'DONE',  'mode = MissionMode.DONE;', [720 40]
+        'DONE',  'mode = MissionMode.DONE;', [890 40]
         'FAILED', 'mode = MissionMode.FAILED;', [550 360]
         'APPROACH_PEDESTAL', 'mode = MissionMode.APPROACH_PEDESTAL;', [210 200]
         'PICK_CUP', 'mode = MissionMode.PICK_CUP;', [380 200]
-        'CLIMB', 'mode = MissionMode.CLIMB; carry = 1;', [550 200]};
+        'CLIMB', 'mode = MissionMode.CLIMB; carry = 1;', [550 200]
+        'AT_TOP', 'mode = MissionMode.STAND;', [720 200]
+        'DESCEND', 'mode = MissionMode.DESCEND;', [890 200]};
 for k = 1:size(spec, 1)
     s = Stateflow.State(ch);
     s.Name = spec{k, 1};
@@ -77,10 +83,14 @@ tr = {'STAND', 'SCAN', '[after(P.t_stand, sec) && z > P.h_ok]'
       'WALK',  'FAILED', '[healthy < 0.5]'
       'APPROACH_PEDESTAL', 'PICK_CUP', '[dApp < P.approach_tol && after(P.t_settle, sec)]'
       'APPROACH_PEDESTAL', 'FAILED', '[healthy < 0.5]'
-      'PICK_CUP', 'CLIMB', '[grip < P.grip_closed && lift > P.lift_ok && after(P.t_pick_min, sec)]'
+      'PICK_CUP', 'CLIMB', '[grip < P.grip_closed && lift > P.lift_ok && vHand < P.v_still && after(P.t_pick_min, sec)]'
       'PICK_CUP', 'FAILED', '[healthy < 0.5 || after(P.t_pick_max, sec)]'
-      'CLIMB', 'DONE', '[distTop < P.goal_tol]'
-      'CLIMB', 'FAILED', '[healthy < 0.5]'};
+      'CLIMB', 'AT_TOP', '[distTop < P.goal_tol && onFeet > 0.5]'      % not in the middle of a step: its landing counted as a torque jump of the switch (26 %, EKF seed 8)
+      'CLIMB', 'FAILED', '[healthy < 0.5]'
+      'AT_TOP', 'DESCEND', '[after(P.t_top, sec)]'
+      'AT_TOP', 'FAILED', '[healthy < 0.5]'
+      'DESCEND', 'DONE', '[distBot < P.goal_tol && onFeet > 0.5]'
+      'DESCEND', 'FAILED', '[healthy < 0.5]'};
 for k = 1:size(tr, 1)
     t = Stateflow.Transition(ch);
     t.Source = st.(tr{k, 1});

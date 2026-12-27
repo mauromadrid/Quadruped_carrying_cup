@@ -28,6 +28,7 @@ sa.carry.active = false;
 if ee.task == EeTask.GRASP && any(ee.p(:) ~= 0)   % a zero pose: the plan has no reference yet
     if ~sa.active
         sa.q = qa;
+        sa.t0 = t;
         sa.qik = A.grasp_seed;               % IK starts in the elbow-up branch that reaches the pedestal
         sa.qd = zeros(6, 1);
         sa.active = true;
@@ -41,9 +42,13 @@ if ee.task == EeTask.GRASP && any(ee.p(:) ~= 0)   % a zero pose: the plan has no
         qi = sa.qik; qd = zeros(6, 1);
     end
     sa.qik = min(max(qi, A.grasp_q_min), A.grasp_q_max);   % joint 1 kept on the pedestal's side: one posture branch
-    dq = sa.qik - sa.q;                      % the command follows the IK solution at most dq_max a step
-    if max(abs(dq)) > A.dq_max
-        dq = dq * (A.dq_max / max(abs(dq)));
+    dq = sa.qik - sa.q;                      % the command follows the IK solution at most A.dq_max a step
+    dqm = A.dq_max;
+    if ee.t_hit < 3                          % empty hand: slower. Not with the cup: this cut the 50 Hz steps of the path and shook it
+        dqm = A.grasp_dq * min((t - sa.t0) / A.grasp_ramp, 1);
+    end
+    if max(abs(dq)) > dqm
+        dq = dq * (dqm / max(abs(dq)));
         qd = zeros(6, 1);
     end
     q = sa.q + dq;

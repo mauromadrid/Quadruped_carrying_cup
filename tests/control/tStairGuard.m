@@ -38,6 +38,19 @@ classdef tStairGuard < matlab.unittest.TestCase
             tc.verifyEqual(g.rejected, 1);
         end
 
+        function footUnloadedForAMomentStillCounts(tc)
+            % climb with the cup, EKF seed 8: front feet on step 4, a view of the lower two
+            % steps only arrives while both front feet carry almost nothing for 20 ms
+            all6 = flight(1:6, 0.17 * ones(1, 6)); low = flight(1:2, [0.17 0.17]);
+            f = [1.98 1.98 1.42 1.42; -0.2 0.2 -0.2 0.2; [0.68 0.68 0.34 0.34] + tc.P.r_foot];
+            [~, g] = stairGuard(stairGuardInit(), all6, f, true(4, 1), tc.P);
+            [st, g] = stairGuard(g, low, f, [false; false; true; true], tc.P);
+            tc.verifyEqual(st, all6);
+            tc.verifyEqual(g.held, all6, 'the last good model stays the good one');
+            st = stairGuard(g, low, f, true(4, 1), tc.P);
+            tc.verifyEqual(st, all6);
+        end
+
         function stepOutsideTheMeasuredIntervalIsRejected(tc)
             [~, g] = stairGuard(stairGuardInit(), tc.good, tc.feet, true(4, 1), tc.P);
             st = stairGuard(g, flight(3:6, [0.26 0.17 0.17 0.17]), tc.feet, false(4, 1), tc.P);

@@ -4,7 +4,7 @@ classdef tCupFind < matlab.unittest.TestCase
         function findsTheCupFromTheLookPose(tc)
             [P, Pp, est, gg, truth] = tCupFind.scene([0.55 -0.50 0.69 0]);
             obj = tCupFind.noObjects();
-            s = struct('n', 0, 'p', zeros(3, 1));
+            s = cupFindInit();
             r = RandStream('mt19937ar', 'Seed', 1);
             for k = 1:5
                 wd = plantWristDepth(gg, false, P, randn(r, 120, 160));
@@ -14,10 +14,26 @@ classdef tCupFind < matlab.unittest.TestCase
             tc.verifyLessThan(norm(o.p(:, 1) - truth), 0.015, 'within the grasp tolerance with margin');
         end
 
+        function aFewWrongSightingsDoNotMoveTheCup(tc)
+            [P, Pp, est, gg, truth] = tCupFind.scene([0.55 -0.50 0.69 0]);
+            wd = plantWristDepth(gg, false, P, zeros(120, 160)); s = cupFindInit(); o = tCupFind.noObjects();
+            for k = 1:10, [o, s] = cupFind(s, wd, est, o, Pp.cup); end
+            e2 = est; e2.p_tcp = est.p_tcp + [-0.04; 0.04; 0];            % the same picture, seen 5.7 cm away
+            for k = 1:3, [o, s] = cupFind(s, wd, e2, o, Pp.cup); end
+            tc.verifyTrue(o.seen(1));
+            tc.verifyLessThan(norm(o.p(:, 1) - truth), 0.015, 'three wrong ones against ten: ignored');
+            for k = 1:9, [o, s] = cupFind(s, wd, e2, o, Pp.cup); end
+            tc.verifyLessThan(norm(o.p(:, 1) - truth - [-0.04; 0.04; 0]), 0.015, 'the cup has really moved: followed');
+            s = cupFindInit();                                             % a wrong start is left behind quickly
+            for k = 1:3, [~, s] = cupFind(s, wd, e2, o, Pp.cup); end
+            for k = 1:4, [o, s] = cupFind(s, wd, est, o, Pp.cup); end
+            tc.verifyLessThan(norm(o.p(:, 1) - truth), 0.015);
+        end
+
         function aPedestalAloneIsNotACup(tc)
             [P, Pp, est, gg] = tCupFind.scene([0.55 -0.50 0.69 0]);
             wd = plantWristDepth(gg, true, P, zeros(120, 160));   % latched: the cup is in the hand, not drawn
-            s = struct('n', 0, 'p', zeros(3, 1));
+            s = cupFindInit();
             [o, s] = cupFind(s, wd, est, tCupFind.noObjects(), Pp.cup);
             tc.verifyFalse(o.seen(1));
             tc.verifyEqual(s.n, 0);

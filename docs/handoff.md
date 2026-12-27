@@ -26,11 +26,11 @@ Order: nominal mission first, then table tennis. RL training runs at night. The 
 | Walking (controller W) | Trot and crawl on flat ground, uneven ground and up and down the stairs, on the EKF. Going down is always backward: facing down, the shins pass through the steps |
 | Side pushes on the stairs (0.2 s) | 200 N climbing and 300 N descending: 21 of 21 stay up, 19 meet every stair Must |
 | Cup | Crawl on the stairs and trot on flat and uneven ground without spilling |
-| Mission (Stateflow) | `STAND -> SCAN -> APPROACH_PEDESTAL -> PICK_CUP -> CLIMB -> DONE`, `missionRun(seed)`. Passed on the true state: seeds 0 to 3 on 21 December, 0 and 3 again on 24 December, and 0 with the final walking controller on 26 December (margin 0.49). It ends at the top of the stairs |
+| Mission (Stateflow) | `STAND -> SCAN -> APPROACH_PEDESTAL -> PICK_CUP -> CLIMB -> AT_TOP -> DESCEND -> DONE`, `missionRun(seed)`, on the EKF: up the stairs and backward down again with the cup, about 90 s. 27 December: seeds 0 to 20 all pass (spill margin 0.38 to 0.53, every stair Must met; decisions.md, 2026-12-27). The fun task goes into AT_TOP |
 | Table tennis | Level 1 (keeping the ball up, standing) passed on 13 December: 34 hits in 18 s, `keepUpRun`. Ball and paddle physics, ball camera, ball estimator and arm control are in place |
 | RL residual | Only the interface: `models/rl/rl_policy.slx` is a placeholder. No training model, reward or trained policy |
 
-**Missing for the full mission:** the fun task and the way down are not in the chart, neither are the fault cases (MIS-04 new scan after a poor map, MIS-05 slow down when the cup is at risk). No mission run on the EKF is on record. It climbs at the crawl; the trot climb with the cup has not been tried in the mission.
+**Missing for the full mission:** the fun task, and the fault cases (MIS-04 new scan after a poor map, MIS-05 slow down when the cup is at risk). The mission does not notice an empty hand: when the grasp misses the cup, it walks on without it. It climbs at the crawl; the trot climb with the cup has not been tried in the mission.
 
 **Missing for table tennis:** no ball launcher, no returns (level 2, FUN-02, the Must level), no keep-up while walking.
 
@@ -39,7 +39,7 @@ Order: nominal mission first, then table tennis. RL training runs at night. The 
 - `setupProject` first, then `runTests` (parts: `'unit'`, `'interfaces'`, `'smoke'`). The full set takes about 50 minutes.
 - Every flight is saved in `results/runs` and can be plotted later: `openRun('list')`, `plotRun`, `replayRun` (3-D video). These files are not in git.
 - One flight: `walkRun('TROT', 3.0, 9.5, 'Env', 'S17', 'Perception', 'REAL', 'Controller', 'W', 'StateSource', 'EKF', 'Seed', 1)`. One flight of 10 s takes about 3 minutes, the mission about 20.
-- Sets of flights, in `tools/flights`: `pushRep` (pushes on the stairs from shifted starts), `trotEkf`, `pushCupE`, `roughCup`. Also `stairCupRun`, `missionRun` and `keepUpRun` in `tests/walk`.
+- Sets of flights, in `tools/flights`: `pushRep` (pushes on the stairs from shifted starts), `trotEkf`, `pushCupE`, `roughCup`, `missionSet` (full missions, about 28 minutes each), `downSet` (only the way down with the cup, 13 minutes). Also `stairCupRun`, `missionRun` and `keepUpRun` in `tests/walk`.
 - **Flights while you edit:** never edit the sources of a copy that is flying. Make a second copy with `tools/flights/syncCopy.sh <repo> <copy>` and fly there with `runCopy.sh`.
 - At most three MATLABs at once on this PC, and start them about 90 s apart, or `interfaces.sldd` clashes and one dies.
 - **Changed a `*Params.m` file?** Simulink does not notice. Use `'Rebuild', 'force'` once; `runCopy.sh` does.
