@@ -30,9 +30,11 @@ s.pitch = 0;              % body pitch reference, positive nose up (stairs)
 s.t_scan = 0;            % time in the scan sweep
 s.scan_amp = 0;           % scan sweep amplitude, 0..1
 s.shift_v = zeros(2, 1); % its speed (P.shift_w > 0)
+s.lean = 0;              % m, sideways body shift for a returned ball (returnLean)
 s.shift = zeros(2, 1);   % crawl body shift, world-frame xy offset from p_ref
 s.t_lo = 1e9 * ones(4, 1);
 s.t_td = 1e9 * ones(4, 1);
 s.cup = cupPlanInit();    % cup path (cupPlan)
 s.grasp = graspPlanInit(); % pick-up arm path (graspPlan)
+s.ret = returnPlanInit();  % table tennis returns (returnPlan)
 end

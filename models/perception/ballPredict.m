@@ -68,6 +68,25 @@ for k = 1:n
             end
         end
     end
+    if ~impact && h > 0 && p1(3) < Pp.table.z + B.r && p(3) > Pp.table.z + B.r - E.tab_in && v1(3) < 0
+        % table bounce: same treatment, normal z, the table at rest
+        G = Pp.table;
+        s = max(p(3) - G.z - B.r, 0) / (p(3) - p1(3));   % 0: the estimate is a little inside the table
+        [pc, vc, F1] = ballFlight(p, v, s * h, B.kd);
+        if pc(1) > G.x0 && pc(1) < G.x0 + G.len && abs(pc(2) - G.y0) < G.width / 2 && vc(3) < 0
+            impact = true;
+            Jv = diag([G.e_t, G.e_t, -G.e]);
+            vplus = Jv * vc;
+            am = [0; 0; -9.81] - B.kd * norm(vc) * vc;
+            ap = [0; 0; -9.81] - B.kd * norm(vplus) * vplus;
+            Xi = blkdiag(eye(3), Jv) + ([vplus; ap] - [vc; Jv * am]) * [0 0 1 0 0 0] / vc(3);
+            [p1, v1, F2] = ballFlight(pc, vplus, (1 - s) * h, B.kd);
+            P = F1 * P * F1' + qn(qc, s * h);
+            w = ([vplus; ap] - [vc; Jv * am]) / vc(3);        % effect of 1 m of table height error (when it bounces)
+            P = Xi * P * Xi' + blkdiag(zeros(3), diag((E.sig_tab * vc).^2)) + E.sig_ztab^2 * (w * w');
+            P = F2 * P * F2' + qn(qc, (1 - s) * h);
+        end
+    end
     if ~impact
         P = F * P * F' + qn(qc, abs(h));
     end

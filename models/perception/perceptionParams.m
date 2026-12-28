@@ -32,6 +32,8 @@ P.stair.clean_std = 0.015;    % m, height spread of a cell without riser points
 P.stereo = p.sensors.stereo;
 P.ball = p.ball;
 P.paddle = p.paddle;
+P.grip_closed = p.cup.grip_closed;           % rad, opening below which the gripper holds something
+P.table = p.table; P.table.z = p.table.h;   % table bounce in the ball EKF: known table, its top at z (W)
 P.ball_ekf = struct('q_acc', 0.02, ...      % m/s^2/sqrt(Hz), white-acceleration density (drag and spin model error; NEES-tuned)
     'impact', true, ...                     % predict paddle hits from the blade state (ballPredict)
     'ut', false, ...                        % unscented prediction (ballPredictUT), for the UKF comparison
@@ -39,6 +41,9 @@ P.ball_ekf = struct('q_acc', 0.02, ...      % m/s^2/sqrt(Hz), white-acceleration
     'sig_et', 0.05, ...                     % tangential restitution e_t uncertainty
     'sig_tilt', deg2rad(1), ...             % rad, blade normal error (arm kinematics, grip)
     'sig_vpad', 0.05, ...                   % m/s, blade velocity error
+    'sig_tab', 0.05, ...                    % table restitution uncertainty (both directions)
+    'sig_ztab', 0.02, ...                   % m, height of the table seen from the estimated pose (0.3 to 0.5 deg of tilt at 2 m)
+    'tab_in', 0.05, ...                     % m, a falling ball estimated this far inside the table bounces at once
     'sig_ppad', 0.003, ...                  % m, blade position error along its normal
     'gate', 16, ...                         % chi-square (3 dof, about 4 sigma): outside, an unmodelled hit
     'sigma_extra', 0.001, ...               % m, added to the detection noise

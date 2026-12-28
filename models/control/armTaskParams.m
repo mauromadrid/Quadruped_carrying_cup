@@ -25,6 +25,10 @@ A.b_visc = 0.5 * ones(6, 1);              % N m s/rad, joint damping (motor mode
 A.tau_coul = 0.3 * ones(6, 1);            % N m, joint Coulomb friction (motor model)
 A.pay_mass = p.paddle.mass;
 A.pay_com = p.robot.tcp_offset(:) + p.paddle.com(:);   % paddle centre, gripperStator frame
+% STRIKE with free hand rotation (table tennis returns, swingRef)
+A.swing = struct('q_ready', [0.94; 1.98; -1.58; 0.42; 0.17; 0.54], 't_lead', 0.004, 't_back', 0.7, 't_latch', 0.04, 't_min', 0.12, 'ik_iter', 20, ...
+    'kp', [250 250 250 80 50 50], 'kd', [24 24 24 7 3.4 3.4]);   % carry gains: with A.kp the joints trailed by 8 to 16 ms and hit 13 % too slow
+    % rad; s: command this far ahead of the plan (delay of the loop), back to ready after a hit, plan kept before it, shortest swing taken
 % CARRY_CUP (armCarry)
 C.home = [0.60; 0; 0.50];                 % m, cup carry position from the base, turned with the reference heading
                                           % and C.k_pitch of the reference pitch: from a scan over body pitch +-33 deg,

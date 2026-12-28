@@ -315,7 +315,7 @@ Intercept prediction (strike time, point, ball velocity) is computed by the Plan
 | `scan_request` | boolean | | Rising edge starts a scan |
 | `map_freeze` | boolean | | Keep the map fixed while climbing |
 | `strike_enable` | boolean | | Fun task |
-| `target_zone` | int32 | | 0 any, 1 left, 2 right (FUN-04) |
+| `target_zone` | int32 | | -1 keep-up, 0 any (middle), 1 left, 2 right (FUN-04) |
 | `blend_time` | double | s | Duration of the reference/weight blend after a switch (MIS-03) |
 | `switch_count` | int32 | | Increments on every mode or gait change, consumers start their blend on change |
 | `estop` | boolean | | Sets `damping_mode` |

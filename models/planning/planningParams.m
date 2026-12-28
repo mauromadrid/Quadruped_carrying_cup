@@ -178,6 +178,15 @@ P.grasp = struct('n_try', 3, 't_check', 0.5, 't_fresh', 1.5, 'regrip', 0.05, 'pr
     't_close', 0.4, 'lift', 0.06, 't_lift', 1.5, 'home', A.carry.home, 't_move', 4.0, 'dt', P.dt);
 P.keepup = struct('tcp_home', A.tcp_home, 'offset', A.offset', 'apex', 0.35, 'k_xy', 1.0, ...
     'tilt_max', deg2rad(20), 'v_max', 2.0, 'reach', 0.12, 't_min', 0.02);
+% fun task L2 returns (returnPlan.m, strikeSolve.m)
+P.table = p.table; P.table.z = p.table.h;     % top height, W
+P.ret = struct('q_ready', A.swing.q_ready, 'tcp', A.tcp, 'offset', A.offset, ...
+    'q_min', A.q_min + 0.03, 'q_max', A.q_max - 0.03, 'w_max', 0.85 * pi, ...   % rad/s, planned joint speed 1 in the cost
+    'T_sw', 0.5, 'k_mg', 0.5, 'mg', 0.15, 'ik_iter', 20, ...                % penalty within mg rad of a joint limit
+    'T', [0.65 0.8 0.95], 'ph', deg2rad([-90 -45]), ...        % s, rad: return times and hand angles tried
+    'x', [0.35 0.75], 'dx', 0.05, 'edge', 0.05, ...             % m, hit points: base-frame x range, spacing, clear of the table edge
+    't_min', 0.05, 't_re', 0.15, 't_fix', 0.52, 'c_switch', 0.15, 'c_max', 1.05, 'c_drop', 1.5, 'sig_p', 0.05, 'land', 0.75, ...   % land: share of the table length
+    'reach_y', [0 0.70], 'lean_max', 0.05, 'lean_far', 0.05, 'lean_w', 5);   % m, ball lines beside the base (left +; the table's middle is at 0.54) returned without a lean: flown from 0.03 to 0.71, while 0.80 and beyond never came back; largest lean, m (0.10 left 1 to 6 cm to tipping), a line this much farther is let go; its speed, rad/s
 dd = Simulink.data.dictionary.open('interfaces.sldd');
 P.tpl.gait = Simulink.Bus.createMATLABStruct('GaitScheduleBus', [], [1 1], dd);
 P.tpl.fh = Simulink.Bus.createMATLABStruct('FootholdPlanBus', [], [1 1], dd);

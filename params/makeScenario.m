@@ -32,6 +32,15 @@ scn.pedestal_pose(:) = p.pedestal.pose;
 if cfg.seed > 0
     scn.pedestal_pose([1 2 4]) = scn.pedestal_pose([1 2 4]) + [pedXy; pedYaw];
 end
+if isfield(cfg, 'launch') && cfg.launch.n > 0       % launcher schedule (FUN-02): own stream, the draws above stay as they were
+    n = cfg.launch.n;
+    assert(n <= numel(scn.launch_t), 'at most %d balls', numel(scn.launch_t));
+    r = RandStream('mt19937ar', 'Seed', 1000 + cfg.seed);
+    scn.launch_count = int32(n);
+    scn.launch_t(1:n) = cfg.launch.t0 + cfg.launch.dt * (0:n - 1);
+    scn.launch_speed(1:n) = cfg.launch.speed(1) + diff(cfg.launch.speed) * rand(r, 1, n);
+    scn.launch_aim(:, 1:n) = [cfg.launch.side; cfg.launch.height] .* (2 * rand(r, 2, n) - 1);
+end
 if isfield(cfg, 'scenario')
     f = fieldnames(cfg.scenario);
     for k = 1:numel(f)

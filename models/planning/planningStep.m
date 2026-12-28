@@ -437,6 +437,14 @@ if s.gait == 2
     if P.p_nom(1, j) < 0, gs = G.shift_rear; end
     shiftGoal = gs * (c - s.p_ref(1:2) - comOff);
 end
+% table tennis, standing: the body leans toward a ball to the side of the arm's reach (FUN-03)
+returning = nargin > 6 && mission.mode == MissionMode.TABLE_TENNIS && mission.strike_enable && mission.target_zone >= 0;
+if returning && s.gait ~= 2
+    s.lean = returnLean(s.lean, ball, s.p_ref, P.ret);
+    shiftGoal = [0; s.lean];
+else
+    s.lean = 0;
+end
 dsh = (shiftGoal - s.shift) * min(dt / G.tau_shift, 1);
 % rate limit: with the feet landing on target the goal jumped 15 cm when a
 % front foot reached the next tread; the body lagged its reference and the
@@ -446,7 +454,7 @@ if norm(dsh) > P.shift_rate * dt
 end
 if P.shift_w > 0 && s.gait ~= 1
     ws = P.shift_w_stop;                    % standing: back to the middle
-    if s.gait == 2, ws = G.shift_w; end
+    if s.gait == 2, ws = G.shift_w; elseif returning, ws = P.ret.lean_w; end
     [s.shift, s.shift_v] = shiftMove(s.shift, s.shift_v, shiftGoal, ws, dt);
 else
     s.shift = s.shift + dsh;
@@ -952,8 +960,12 @@ else
     s.cup.init = false;
 end
 if nargin > 6 && mission.mode == MissionMode.TABLE_TENNIS && mission.strike_enable
-    % fun task L1: keep the ball bouncing on the paddle (legs stand)
-    ee = keepUpPlan(t, ball, est, P.keepup, P.ball);
+    if mission.target_zone < 0           % fun task L1: keep the ball bouncing on the paddle (legs stand)
+        ee = keepUpPlan(t, ball, est, P.keepup, P.ball);
+    else                                 % L2 to L4: return the launcher's balls, to the zone asked for
+        eh = est; eh.p_WB(2) = eh.p_WB(2) + s.lean - s.shift(2);       % where the lean brings the body until the hit
+        [ee, s.ret] = returnPlan(s.ret, t, ball, eh, mission.target_zone, P.ret, P.ball, P.table);
+    end
 end
 post = P.tpl.post;
 post.q_nom = P.q_stand;

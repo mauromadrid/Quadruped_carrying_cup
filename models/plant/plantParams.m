@@ -88,6 +88,7 @@ P.cup.moi = P.cup.mass * [(3 * P.cup.R^2 + p.cup.height^2) / 12 * [1 1], P.cup.R
 % (plantBallDetect.m, TS_BALL).
 P.ball = p.ball;
 P.paddle = p.paddle;
+P.table = p.table;
 P.stereo = p.sensors.stereo;
 P.dt_ctrl = 0.002;                                 % TS_CTRL
 % Proprioceptive sensor noise (sensorNoise.m); on and seed are per run (RT)

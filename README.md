@@ -40,8 +40,8 @@ A Stateflow chart joins them into one mission. Each task has numbered requiremen
 | Scan | Working | 95.4 % coverage after a 5 s scan; stair edges within 11 mm |
 | Stairs, up and down | Working | Trot descent: 40 of 40 randomised runs meet every stair Must |
 | Cup on the stairs | Working | 42 of 42 flights without a fall, a spill or a shin touching a step |
-| Table tennis: keep-up | Working | 34 hits in 18 s, ball never lost (Must: 20) |
-| Table tennis: returning launched balls | **[TO COME]** | |
+| Table tennis: keep-up | Working | 57 hits in 30 s, ball never lost (Must: 20) |
+| Table tennis: returning launched balls | Working | 200 of 200 balls in 20 randomised runs on estimated state, and 20 in a row on a further one (Must: 70 %) |
 | Mission: scan, pick up, climb, descend | Working | 21 of 21 runs on estimated state, no fall, no spill |
 | Mission: with table tennis | **[TO COME]** | |
 | Reinforcement learning correction for the cup | **[TO COME]** | |
@@ -100,7 +100,7 @@ flowchart LR
 
 **The cup.** A waiter tilts a tray into the turn instead of holding it level. The robot does the same: the planner tilts the cup to line up with gravity plus the planned acceleration. The hand also moves to damp the water's estimated motion. No sensor sees the water, so an observer estimates it from an IMU at the cup.
 
-**Table tennis.** A model of a stereo camera on the body reports noisy, delayed ball positions. A Kalman filter predicts the ball's flight, and the planner chooses the paddle angle and speed that send it back up over the same point. Returning balls from a launcher is **[TO COME]**.
+**Table tennis.** A model of a stereo camera on the body reports noisy, delayed ball positions. A Kalman filter predicts the ball's flight, and the planner chooses the paddle angle and speed that send it back up over the same point. For balls from a launcher the filter also follows the bounce on the table, and the planner picks where, when and at which angle to hit so that the slowest swing sends the ball to the far half. The arm swings in joint space, because with the hand held at a fixed angle it is too slow.
 
 **Mission.** The Stateflow chart today:
 

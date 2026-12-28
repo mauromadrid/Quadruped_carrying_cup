@@ -43,6 +43,7 @@ m.speed_scale = 1;
 m.ee_task = EeTask.STRIKE;
 m.grasp_target = ObjectId.PADDLE;
 m.strike_enable = true;
+m.target_zone = int32(-1);         % keep-up, not returns
 load_system('mission_stub');
 in = in.setVariable('S_mission', m, 'Workspace', 'mission_stub');
 o = sim(in);
