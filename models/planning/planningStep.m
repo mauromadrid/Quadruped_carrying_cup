@@ -1018,7 +1018,7 @@ if nargin > 6 && mission.mode == MissionMode.TABLE_TENNIS && mission.strike_enab
         Tg = P.table; Tg.z = tableHeight(P.table, est, P.r_foot);
         eh = est; Rf = playFrame(P.table); ny = Rf(1:2, 2);
         eh.p_WB(1:2) = eh.p_WB(1:2) + ny * s.lean + Rf(1:2, 1) * s.fore.goal - s.shift + (pSide - s.p_ref(1:2));   % where the shift and the steps bring the body until the hit
-        [ee, s.ret] = returnPlan(s.ret, t, ball, eh, mission.target_zone, P.ret, P.ball, Tg);
+        [ee, s.ret] = returnPlan(s.ret, t, ball, eh, mission.target_zone, P.ret, P.ball, Tg, mission.aim_point);
     end
 end
 post = P.tpl.post;

@@ -39,6 +39,8 @@ P.ball_ekf = struct('q_acc', 0.02, ...      % m/s^2/sqrt(Hz), white-acceleration
     'impact', true, ...                     % predict paddle hits from the blade state (ballPredict)
     'spin', p.ball.spin_on > 0, ...        % spin from the ball's path (spinNet) in the prediction and in ball.w
     'q_spin', 0.30, 'sig_vspin', 0.4, ...  % as q_acc, and m/s along the table at the bounce: error of the estimated spin (40 to 60 rad/s early in the flight)
+    'fit', struct('on', true, 'net', false, 'w0', [0 0 0 0 0; 0 120 -120 0 0; 0 0 0 100 -100], 'n_min', 16, 'every', 2, 'iter', 2, 'w_sd', [30 90 90], 'w_max', [150; 300; 250], 'c_bad', 2), ...   % spinFit: start values and fallback from spinNet (net) or starts at the spins w0 (columns, rad/s) and no spin while no fit holds; points before the first fit, a fit every so many, steps per fit, prior and limits of the spin (rad/s), chi-square per value of a bad fit
+    'q_spin_fit', 0.10, 'sig_vspin_fit', 0.15, ...   % the same two once the fit explains the points (10 to 25 rad/s off): with the values above the planned hit jumped by up to 3 cm from frame to frame
     'ut', false, ...                        % unscented prediction (ballPredictUT), for the UKF comparison
     'sig_e', 0.05, ...                      % restitution e uncertainty
     'sig_et', 0.05, ...                     % tangential restitution e_t uncertainty

@@ -22,6 +22,7 @@ function [s, ball, d] = ballEkf(s, t, det, est, P)
 %   update's prediction applied an impact.
 %#codegen
 E = P.ball_ekf;
+if P.ball_ekf.fit.on && s.fit.ok, P.ball_ekf.q_spin = P.ball_ekf.q_spin_fit; P.ball_ekf.sig_vspin = P.ball_ekf.sig_vspin_fit; end
 d = struct('nis', NaN, 'event', 0, 'P', zeros(6), 'hit', 0);
 % blade state from the estimate (newest last)
 s.pad(:, 1:end - 1) = s.pad(:, 2:end);
@@ -101,6 +102,13 @@ end
 if E.spin && det.t > 0 && (s.t_meas > tc0 || s.spin.n > 0)
     if fresh, s.w(:) = 0; s.tab = false; end
     [w, s.spin] = spinNet(s.spin, det.t, zs, s.t_meas > tc0, fresh, P.table, P.spin_net);
+    if E.fit.on && ~E.fit.net, w(:) = 0; end
+    if E.fit.on && s.t_meas > tc0
+        [w, s.fit] = spinFit(s.fit, det.t, zs, P.stereo.ball_sigma0 + P.stereo.ball_sigma_r * norm(det.p_cam)^2, w, fresh, P.table, P.ball, E.fit);
+        s.wf = w;
+    elseif E.fit.on
+        w = s.wf;
+    end
     if s.spin.n >= P.spin_net.n_min, s.w = w; end
 end
 ball = P.tpl.ball;

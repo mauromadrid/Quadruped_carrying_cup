@@ -155,3 +155,35 @@ The estimator adds up steps and turns. After the mission (seed 2) it was [12 40 
 - Final version (five hand angles): all suites pass, 367 passed, 1 filtered. Missions on the EKF:
   - MB seed 0: 10 of 10 returned, FUN-05 max 25.4 mm, slip 9.7 mm (success 1)
   - MB seed 3: 10 of 10 returned, FUN-05 max 17.7 mm, slip 8.7 mm (success 1)
+
+## Aim (2026-12-29)
+
+Where the returned balls land, against the aim point (2.06 m behind the near edge, centre line). Full simulation, EKF, version of the morning: easy balls 18 cm (median), wide, fast, spinning balls 29 cm, at most 74 cm.
+
+Cause, from 24 returned balls: the landing point was computed again with one input after the other set to its true value (rms, cm).
+
+| Input | easy | with spin |
+|---|---|---|
+| estimated spin | 17 | 42 |
+| estimated place and speed of the ball | 2 | 5 |
+| blade angle | 6 | 5 |
+| blade speed | 17 | 17 |
+
+- Spin: `spinNet` sees the last 45 frames only. The side spin bends the path by a few cm over the whole flight, so the start of the flight matters. `spinFit` (`ballFit`) fits the flight model with one bounce to all points since the launch, damped Gauss-Newton, prior 30 / 90 / 90 rad/s around zero. The network gives the start value and the spin for the first 16 points, and takes over while no fit explains the points (chi-square per value above 2).
+- On the camera data of the saved flights, 0.15 s before the hit, balls with spin: 6 / 15 / 19 rad/s (corkscrew / top-back / side) instead of 12 / 28 / 75. The network's estimate as prior was worse for top spin (32 to 34), so it is not used as one.
+- Offline, the same 72 balls (4 to 8 m/s, wide, 50 / 150 / 150 rad/s): landing 8 cm (median) instead of 28, 41 returned with both.
+- Without the network (`fit.net` false, now the default): the fit starts from no spin, and from 120 rad/s top / back and 100 rad/s side spin when that does not explain the points; no spin is assumed for the first 16 points. Offline, the same balls with / without the network: 80 balls 48 / 48 returned, landing 10 / 9 cm (median), spin part 13 / 13 cm rms; ball unlike the robot's model, 40 balls: 27 / 27 returned, 7 / 9 cm. The network is no longer needed.
+- The fit uses the flight model the simulated ball follows. With drag, Magnus factor, friction, grip and restitution of the ball up to 5 / 10 / 12 / 12 / 1.5 % off: 13 instead of 27 cm (48 balls). With twice that: 21 cm (24 balls) against 25 (40 balls). On a real robot these constants have to be measured.
+- Blade speed: in single hits 0.3 to 0.9 m/s too slow. The filter's settings (`q_spin`, `sig_vspin`) were made for a spin 40 to 60 rad/s off, so the planned hit followed the camera's noise, up to 3 cm between two plans shortly before the hit, and the arm motors reached their torque limits (30 / 60 / 30 Nm). Now `q_spin_fit`, `sig_vspin_fit` apply while the fit explains the points, and `swingRef` takes a late change only as far as the motors allow (`u_lim`), the speed of the hit first, then its place. Offline with an arm model the limit is reached in 4 of 27 hits instead of 15 of 37.
+- Aim point: `target_zone` 3 and `aim_point` in `MissionCmdBus` (IFACE 1.5), any point on the far half, at least 0.10 m inside its edges and 0.25 m behind the net. `missionParams`: `P.zone`, `P.aim`. Offline, 5 points including the corners, 4 to 6 m/s with spin: 8 to 20 cm (median), 38 of 50 returned.
+- Full simulation, EKF, 10 balls each (landing of the returned balls):
+
+| Flight | returned before / now | landing median (cm) before / now | largest now (cm) | FUN-05 max now (mm) |
+|---|---|---|---|---|
+| wide, fast, spinning, seeds 3 and 4 | 14 / 15 of 20 | 29 / 11 | 34 | 27.4 |
+| easy, seed 1 | 10 / 10 of 10 | 18 / 13 | 28 | 25.6 |
+| 4 to 6 m/s with spin, aim point (2.35, -0.40), seed 5 | - / 9 of 10 | - / 14 | 63 | 29.2 |
+
+  No fall, foot slip at most 14.1 mm. The largest miss (63 cm) is a ball whose side spin was still 86 rad/s off.
+- Final version, without the network, EKF: seeds 3 and 4 15 of 20 returned, landing 13 cm (median), at most 32 cm, FUN-05 max 23.7 mm, slip 14.1 mm. Full mission seed 3: success, 10 of 10 returned, landing 13 cm (median), at most 39 cm, FUN-05 max 22.4 mm, slip 8.7 mm, no fall, no spill.
+- Tests: full suite 369 passed, 0 failed, 1 filtered (before the network was switched off); after it tTableTennis (without the Coriolis test) and tBallFilter 22 of 22.

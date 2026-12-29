@@ -32,13 +32,25 @@ if (swinging && left > W.t_latch) || left > W.t_min
         [~, ~, J] = armFk(qh, A.tcp + A.offset);
         vh = (J' * J + 1e-6 * eye(6)) \ (J' * [RB' * (ee.twist(1:3) - est.v_WB(:)); RB' * ee.twist(4:6)]);
         if all(isfinite(qh)) && all(isfinite(vh)) && max(abs(vh)) < 3.5
-            f = 1;                           % a late change: only as far toward the new hit as the joints' speed allows
-            if swinging
-                q1 = s.qh; v1 = s.vh; f = 0;
+            f = 1;                           % a late change: only as far as the joints' speed and torque allow,
+            if swinging                      % the speed of the hit first (it decides where the ball lands), then its place
+                q1 = s.qh; v1 = s.vh; f = 0; ok = false;
+                M = armMass(qh, A.pay_mass, A.pay_com) + diag(A.rotor);
+                g = armGravity(qh, RB' * [0; 0; -9.81], A.pay_mass, A.pay_com);
+                [m0, u0] = peakLoad(s, q1, v1, left, M, g, W);          % of the swing as it is: never a reason to refuse
                 for i = 0:4
-                    if peakSpeed(s, q1 + (1 - i / 4) * (qh - q1), v1 + (1 - i / 4) * (vh - v1), left) <= W.v_lim, f = 1 - i / 4; break, end
+                    [m, u] = peakLoad(s, q1 + (1 - i / 4) * (qh - q1), vh, left, M, g, W);
+                    if m <= W.v_lim && u <= max(W.u_lim, u0), f = 1 - i / 4; ok = true; break, end
                 end
-                qh = q1 + f * (qh - q1); vh = v1 + f * (vh - v1);
+                if ok
+                    qh = q1 + f * (qh - q1); f = 1;
+                else                         % not even the speed alone: both in part
+                    for i = 1:4
+                        [m, u] = peakLoad(s, q1 + (1 - i / 4) * (qh - q1), v1 + (1 - i / 4) * (vh - v1), left, M, g, W);
+                        if m <= max(W.v_lim, m0) && u <= max(W.u_lim, u0), f = 1 - i / 4; break, end
+                    end
+                    qh = q1 + f * (qh - q1); vh = v1 + f * (vh - v1);
+                end
             end
             s.qh = qh; s.vh = vh; s.p = ee.p(:);
             if f > 0, s.t_hit = ee.t_hit; end
@@ -64,14 +76,15 @@ q = min(max(s.q, A.q_min), A.q_max);
 v = s.v; a = s.a;
 end
 
-function m = peakSpeed(s, qf, vf, T)
-% Largest joint speed on the way from the current reference to (qf, vf) in T.
-m = 0;
-for i = 1:6
-    for k = 1:7
-        [~, v] = quinticTo(s.q(i), s.v(i), s.a(i), qf(i), vf(i), T, k / 8 * T);
-        m = max(m, abs(v));
-    end
+function [m, u] = peakLoad(s, qf, vf, T, M, g, W)
+% Largest joint speed (rad/s) and motor load (share of the torque limit; inertia M and
+% gravity g at the hit) on the way from the current reference to (qf, vf) in T.
+m = 0; u = 0;
+for k = 1:7
+    v = zeros(6, 1); a = zeros(6, 1);
+    for i = 1:6, [~, v(i), a(i)] = quinticTo(s.q(i), s.v(i), s.a(i), qf(i), vf(i), T, k / 8 * T); end
+    m = max(m, max(abs(v)));
+    u = max(u, max(abs(M * a + g + W.b_visc .* v) ./ W.tau_max));
 end
 end
 

@@ -35,6 +35,7 @@ P.t_paddle_min = 13.0;                           % s, graspPlan's moves to the p
 P.play = [p.table.frame(1); p.table.frame(2); p.robot.base_height_stand; p.table.frame(3)];   % [x y z yaw] W, where the robot stands to play (back to the stairs)
 P.play_tol = 0.05;                               % m
 P.play_yaw = 0.05;                               % rad
+P.zone = 0; P.aim = [2.055; 0];                   % where returned balls shall land: 0 middle, 1 left, 2 right, 3 at P.aim (m behind the near edge, m left of the centre line)
 P.t_game_min = 12.0;                             % s, at least this long at the table
 P.t_no_ball = 6.0;                               % s without a ball in sight: the game is over
 P.d_ball = 1.0;                                  % m, a tracked ball that moves less than this lies still and no longer counts (ballMoving)

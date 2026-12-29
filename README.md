@@ -42,9 +42,9 @@ A Stateflow chart joins them into one mission. Each task has numbered requiremen
 | Cup on the stairs | Working | 42 of 42 flights without a fall, a spill or a shin touching a step |
 | Table tennis: keep-up | Working | 57 hits in 30 s, ball never lost (Must: 20) |
 | Table tennis: returning launched balls | Working | 200 of 200 balls in 20 randomised runs on estimated state, and 20 in a row on a further one (Must: 70 %); an earlier version, 28 December |
-| Table tennis: wide, fast (4 to 8 m/s) and spinning balls | Partly working | 14 of 20 balls in 2 randomised runs on estimated state, no fall |
+| Table tennis: wide, fast (4 to 8 m/s) and spinning balls | Partly working | 15 of 20 balls in 2 randomised runs on estimated state, landing 13 cm (median) from the aim point, no fall |
 | Mission: scan, pick up, climb, descend | Working | 21 of 21 runs on estimated state, no fall, no spill |
-| Mission: with table tennis | Working | 2 of 2 runs of the current version on estimated state, 20 of 20 balls returned, no fall, no spill |
+| Mission: with table tennis | Working | 1 of 1 run of the current version on estimated state, 10 of 10 balls returned, no fall, no spill; 2 of 2 of the version before |
 | Reinforcement learning correction for the cup | **[TO COME]** | |
 | Final randomised runs of all controllers, on estimated state | **[TO COME]** | |
 

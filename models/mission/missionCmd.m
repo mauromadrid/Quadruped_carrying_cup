@@ -64,6 +64,7 @@ elseif mode == MissionMode.PICK_PADDLE
 elseif mode == MissionMode.TABLE_TENNIS
     m.ee_task = EeTask.STRIKE;
     m.strike_enable = true;
+    m.target_zone = int32(P.zone); m.aim_point = P.aim(:);
 elseif carry > 0.5 && mode ~= MissionMode.FAILED
     m.ee_task = EeTask.CARRY_CUP;
 end

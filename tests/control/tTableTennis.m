@@ -108,7 +108,7 @@ classdef tTableTennis < matlab.unittest.TestCase
         end
 
         function spinFromThePath(tc)
-            % the network finds the spin after the bounce from the camera's points and holds it to the hit
+            % the fit to all of the camera's points finds the spin after the bounce
             p = defaultParams(); P = perceptionParams(); G = tc.table(); P.table.frame = [0 0 0]; rng(5);
             est = stubData('RobotStateBus'); est.p_WB = [0; 0; 0.546]; est.q_WB = [1; 0; 0; 0]; est.q_tcp = [1; 0; 0; 0]; e = zeros(3, 0);
             for w = [0 0 0; 0 100 0; 0 -100 0; 0 0 100; 0 0 -100]'
@@ -124,8 +124,20 @@ classdef tTableTennis < matlab.unittest.TestCase
                 end
                 e(:, end + 1) = b.w - x(8:10); %#ok<AGROW>
             end
-            tc.verifyLessThan(sqrt(mean(e.^2, 2)), [40; 50; 70]);
+            tc.verifyLessThan(sqrt(mean(e.^2, 2)), [25; 30; 35]);
             tc.verifyLessThan(norm(b.p - xk(1:3)), 0.03);               % at the filter's last step
+        end
+
+        function fitThatDoesNotExplainThePointsGivesWay(tc)
+            % points that are no flight of a ball: spinFit answers with the network's spin
+            P = perceptionParams(); G = tc.table(); G.frame = [0 0 0]; rng(7);
+            s = ballEkfInit(); s = s.fit; wn = [1 2; 30 -60; 5 6];
+            for k = 1:40
+                z = [G.x0 + 2.2 - 0.04 * k + 0.15 * sin(k); G.y0 + 0.2 * cos(2 * k); G.z + 0.4];
+                [w, s] = spinFit(s, 1 + 0.01 * k, z, 0.01, wn, k == 1, G, P.ball, P.ball_ekf.fit);
+            end
+            tc.verifyFalse(s.ok);
+            tc.verifyEqual(w, wn);
         end
 
         function nextBallStartsItsOwnSpin(tc)
@@ -282,6 +294,15 @@ classdef tTableTennis < matlab.unittest.TestCase
             r = offlineRally(5, 1);
             tc.verifyGreaterThanOrEqual(nnz(r.returned), 4);
             tc.verifyTrue(r.pass.fun05);
+        end
+
+        function returnsLandAtTheAimPoint(tc)
+            % ball state known: the returns land where aim_point says; a point off the table is moved onto it
+            L = defaultParams().table;
+            r = offlineRally(2, 1, 'Ideal', true, 'Zone', 3, 'Aim', [1.8 0.4]);
+            tc.verifyEqual(r.land, repmat([1.8 0.4], 2, 1), 'AbsTol', 0.12);
+            r = offlineRally(2, 1, 'Ideal', true, 'Zone', 3, 'Aim', [9 -9]);
+            tc.verifyEqual(r.land, repmat([L.len - 0.1, 0.1 - L.width / 2], 2, 1), 'AbsTol', 0.12);
         end
 
         function turnedTableChangesNothing(tc)

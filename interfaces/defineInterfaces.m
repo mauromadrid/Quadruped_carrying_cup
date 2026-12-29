@@ -10,7 +10,7 @@ function ddPath = defineInterfaces()
 %   Changing a bus: log it in docs/reference/decisions.md and bump
 %   IFACE_VERSION (minor = field appended at the end, major = rename/remove).
 
-IFACE_VERSION = '1.4';   % 1.4: TableFixBus, Perception -> StateSource (place at the table from the lidar); 1.3: ScenarioBus.launch_side, launch_spin, GroundTruthBus.w_ball, BallStateBus.w (harder balls, spin); 1.2: TS_CTRL 1 kHz -> 500 Hz for NFR-05 (decision 2026-12-12); 1.1: Mission no longer reads ScenarioBus (decision 2026-12-10)
+IFACE_VERSION = '1.5';   % 1.5: MissionCmdBus.aim_point (returns to any point on the table); 1.4: TableFixBus, Perception -> StateSource (place at the table from the lidar); 1.3: ScenarioBus.launch_side, launch_spin, GroundTruthBus.w_ball, BallStateBus.w (harder balls, spin); 1.2: TS_CTRL 1 kHz -> 500 Hz for NFR-05 (decision 2026-12-12); 1.1: Mission no longer reads ScenarioBus (decision 2026-12-10)
 
 here = fileparts(mfilename('fullpath'));
 ddPath = fullfile(here, 'interfaces.sldd');
@@ -279,10 +279,11 @@ B(end+1, :) = {'MissionCmdBus', 'Mission -> Perception, Planning, RLResidual, Co
     'scan_request',  'boolean', 1, '',  'Rising edge starts a scan'
     'map_freeze',    'boolean', 1, '',  'Keep map fixed'
     'strike_enable', 'boolean', 1, '',  'Fun task strike enable'
-    'target_zone',   'int32',   1, '',  '0 any, 1 left, 2 right'
+    'target_zone',   'int32',   1, '',  '-1 keep-up, 0 middle, 1 left, 2 right, 3 aim_point'
     'blend_time',    'double',  1, 's', 'Blend duration after a switch'
     'switch_count',  'int32',   1, '',  'Increments on every mode/gait change'
     'estop',         'boolean', 1, '',  'Sets damping_mode'
+    'aim_point',     'double',  2, 'm', 'target_zone 3: where returned balls shall land, [behind the near table edge; left of the centre line]'
     }};
 
 B(end+1, :) = {'GaitScheduleBus', 'Planning -> Control, RLResidual, 50 Hz', {

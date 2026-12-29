@@ -192,7 +192,7 @@ P.ret = struct('q_ready', A.swing.q_ready, 'tcp', A.tcp, 'offset', A.offset, ...
     'T_sw', 0.5, 'k_mg', 0.5, 'mg', 0.15, 'ik_iter', 20, ...                % penalty within mg rad of a joint limit
     'T', [0.65 0.8 0.95], 'ph', deg2rad([-90 -75 -60 -45 -30]), ...        % s, rad: return times and hand angles tried
     'x', [0.35 0.75], 'dx', 0.05, 'edge', 0.05, ...             % m, hit points: base-frame x range, spacing, clear of the table edge
-    't_min', 0.05, 't_re', 0.15, 't_fix', 0.52, 'c_switch', 0.15, 'c_max', 1.05, 'c_drop', 1.5, 'sig_p', 0.05, 'land', 0.75, ...   % land: share of the table length
+    't_min', 0.05, 't_re', 0.15, 't_fix', 0.52, 'c_switch', 0.15, 'c_max', 1.05, 'c_drop', 1.5, 'sig_p', 0.05, 'land', 0.75, 'aim_in', 0.10, 'aim_net', 0.25, ...   % land: share of the table length
     'reach_y', [0.15 0.70; 0.40 0.62], 'reach_v', [5 7.5], ...  % m, ball lines beside the base (left +) returned without a shift, for slow and fast balls; m/s, along the table before the bounce (arm reach map 2026-12-28)
     'lean_max', 0.20, 'lean_far', 0.20, 'lean_w', 9, ...        % m, largest shift over the wide stance (0.10 over the normal one left 1 to 6 cm to tipping), a line this much farther is let go; its speed, rad/s
     'long', 0.06, ...                                         % m, and as much further to the front and back: without it the body shift left 7 cm of balance

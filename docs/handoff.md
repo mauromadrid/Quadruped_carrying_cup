@@ -34,6 +34,8 @@ Order: nominal mission first, then table tennis. RL training runs at night. The 
 
 **Table tennis in the mission, 29 December:** `missionRun(seed, 'StateSource', 'EKF')` goes on after the descent: cup back on its pedestal, paddle from its stand, turn to the table, 10 balls (175 s). Seeds 0 and 3 pass, 10 of 10 balls, predicted ball position at most 25 and 18 mm off. Wide, fast and spinning balls, two seeds: 7 and 7 of 10. Design and results: `docs/design/table-tennis-mission.md`, `docs/design/table-tennis-spin.md`.
 
+**Aim, 29 December:** the spin comes from a fit of the flight physics to all camera points (`spinFit`), the spin network is off (`fit.net`). Returned balls land 13 cm (median) from the aim point, wide, fast, spinning balls, estimated state. Any point on the far half: `returnRun(..., 'Aim', [2.35 -0.40])`, in the mission `P.zone` 3 and `P.aim` (IFACE 1.5). Details: `docs/design/table-tennis-spin.md`, section Aim.
+
 **Missing for table tennis:** keep-up while walking, steps toward balls out of reach (a quick side step was tried and is off), fast balls less than 20 cm from the robot's middle.
 
 ## Running and testing

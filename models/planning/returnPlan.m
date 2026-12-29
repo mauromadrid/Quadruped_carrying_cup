@@ -1,4 +1,4 @@
-function [ee, s] = returnPlan(s, t, ball, est, zone, K, B, G)
+function [ee, s] = returnPlan(s, t, ball, est, zone, K, B, G, aim)
 %RETURNPLAN Strike planner for returning launched balls (FUN-02 to FUN-04).
 %   The ball is predicted through its bounce on the table (G: params.table with
 %   z, height of the top, W). Along the part behind the near edge, hit points
@@ -14,19 +14,22 @@ function [ee, s] = returnPlan(s, t, ball, est, zone, K, B, G)
 %   the arm waits at K.q_ready); ee.w_task(4:6) = 0: the hand may turn on the
 %   way, the arm task swings in joint space (armTask, swingRef).
 %   zone: 0 middle of the far half, 1 left, 2 right (seen by the robot).
+%       3: at aim = [m behind the near table edge; m left of the centre line], moved
+%       onto the far half, K.aim_in inside its edges and K.aim_net behind the net.
 %   s: returnPlanInit().
 %   K.spin: the ball's spin (ball.w) bends its path, changes its bounce and the blade.
 %   G.frame: the plan is made in the table's play frame (playFrame), ee is in W.
 %#codegen
+if nargin < 9, aim = [K.land * G.len; 0]; end
 [Rf, f0] = playFrame(G);
 ball.p = Rf' * (ball.p(:) - f0); ball.v = Rf' * ball.v(:); ball.w = Rf' * ball.w(:);
-[ee, s] = planInFrame(s, t, ball, Rf' * (est.p_WB(:) - f0), Rf' * quatToR(est.q_WB), est, zone, K, B, G);
+[ee, s] = planInFrame(s, t, ball, Rf' * (est.p_WB(:) - f0), Rf' * quatToR(est.q_WB), est, zone, K, B, G, aim(:));
 RE = Rf * quatToR(ee.q);
 ee.p = f0 + Rf * ee.p; ee.q = rotToQuatP(RE);
 ee.twist = [Rf * ee.twist(1:3); Rf * ee.twist(4:6)];
 end
 
-function [ee, s] = planInFrame(s, t, ball, pB, RB, est, zone, K, B, G)
+function [ee, s] = planInFrame(s, t, ball, pB, RB, est, zone, K, B, G, aim)
 % pB, RB: base pose; ball, ee and s in the play frame
 [pR, RR] = armFk(K.q_ready, K.tcp);
 ee = readyRef(t, pB + RB * pR, RB * RR);
@@ -36,7 +39,11 @@ if ~ball.tracking || ball.v(1) > -0.5 || any(ball.P_diag(1:3) > K.sig_p^2)
 end
 if t > s.t_hit, s.on = false; end
 tgt = [G.x0 + K.land * G.len; G.y0; G.z + B.r];
-if zone == 1, tgt(2) = G.y0 + G.width / 4; elseif zone == 2, tgt(2) = G.y0 - G.width / 4; end
+if zone == 1, tgt(2) = G.y0 + G.width / 4; elseif zone == 2, tgt(2) = G.y0 - G.width / 4;
+elseif zone == 3
+    tgt(1) = G.x0 + min(max(aim(1), G.len / 2 + K.aim_net), G.len - K.aim_in);
+    tgt(2) = G.y0 + min(max(aim(2), K.aim_in - G.width / 2), G.width / 2 - K.aim_in);
+end
 fixed = s.on && s.t_hit - t < K.t_fix;
 kept = fixed;
 h = 0.01;

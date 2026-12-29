@@ -12,6 +12,8 @@ arguments
     opts.Lag (1,1) double = 0
     opts.Frame (1,3) double = [0 0 0]     % [x y yaw] W: table and robot moved there together
     opts.Zone (1,1) double = 0
+    opts.Aim (1,2) double = [2.055 0]     % Zone 3: aim here, [m behind the near edge, m left of the centre line]
+    opts.Fit (1,1) logical = true         % spin from the fit to all points (spinFit); false: the network alone
     opts.Ideal (1,1) logical = false      % ball state from the truth instead of the EKF
     opts.Ret struct = struct()            % planningParams().ret fields to change
     opts.Speed (1,2) double = [4 6]       % m/s, launcher
@@ -24,7 +26,7 @@ stubData('MissionCmdBus'); stubData('GroundTruthBus');
 cfg = defaultCfg(); cfg.seed = seed; cfg.launch.n = n; cfg.launch.t0 = 1.5; cfg.launch.speed = opts.Speed; cfg.launch.side = opts.Side; cfg.launch.from = opts.From;
 RT = plantRun(makeScenario(cfg)); p = defaultParams();
 P = planningParams(); Pp = perceptionParams(); A = armTaskParams();
-f = fieldnames(opts.Ret); for k = 1:numel(f), P.ret.(f{k}) = opts.Ret.(f{k}); end
+Pp.ball_ekf.fit.on = opts.Fit; f = fieldnames(opts.Ret); for k = 1:numel(f), P.ret.(f{k}) = opts.Ret.(f{k}); end
 est = Simulink.Bus.createMATLABStruct('RobotStateBus', [], [1 1], Simulink.data.dictionary.open('interfaces.sldd'));
 est.p_WB = [0; 0; 0.546]; est.q_WB = [1; 0; 0; 0]; est.held_object = ObjectId.PADDLE;
 [Rf, f0] = playFrame(struct('frame', opts.Frame)); h = opts.Frame(3) / 2;
@@ -76,7 +78,7 @@ for k = 1:N
         fore = returnFore(fore, ball, pT, S, P.table); pT = pT + Rf * [fore.goal; 0; 0];
         lean = returnLean(lean, ball, pT, S, P.table);      % the body shifts, critically damped as in planningStep
         eh = est; eh.p_WB = pT + Rf * [0; lean; 0];
-        [ee, sp] = returnPlan(sp, t, ball, eh, opts.Zone, S, P.ball, P.table);
+        [ee, sp] = returnPlan(sp, t, ball, eh, opts.Zone, S, P.ball, P.table, opts.Aim);
         Ne = Ne + 1; run.ee_ref.t(Ne, 1) = t; run.ee_ref.p(Ne, :) = ee.p; run.ee_ref.q(Ne, :) = ee.q; run.ee_ref.t_hit(Ne, 1) = ee.t_hit;
     end
     [sw, q, v] = swingRef(sw, t, dt, ee, est, A.swing.q_ready, A);

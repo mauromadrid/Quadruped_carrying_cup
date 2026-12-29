@@ -13,6 +13,7 @@ arguments
     opts.Controller (1,:) char {mustBeMember(opts.Controller, {'D', 'W'})} = 'W'
     opts.StateSource (1,:) char {mustBeMember(opts.StateSource, {'GT', 'EKF'})} = 'GT'
     opts.Zone (1,1) double = 0
+    opts.Aim (1,:) double = []            % [m behind the near table edge, m left of the centre line]: aim there
     opts.Side (1,1) double = 0.10
     opts.From (1,1) double = 0            % m, nozzle +- to the side: angled balls
     opts.Spin (1,3) double = [0 0 0]      % rad/s, spin +- about x y z of the play frame
@@ -55,6 +56,7 @@ m.ee_task = EeTask.STRIKE;
 m.grasp_target = ObjectId.PADDLE;
 m.strike_enable = true;
 m.target_zone = int32(opts.Zone);
+if ~isempty(opts.Aim), m.target_zone = int32(3); m.aim_point = opts.Aim(:); end
 load_system('mission_stub');
 in = in.setVariable('S_mission', m, 'Workspace', 'mission_stub');
 tw = tic;
