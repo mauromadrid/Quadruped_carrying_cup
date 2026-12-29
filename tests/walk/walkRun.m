@@ -24,6 +24,7 @@ arguments
     opts.Mu (1,1) double = NaN             % friction coefficient, default from the scenario
     opts.CupHeld (1,1) logical = false     % cup with water in the gripper
     opts.CupPick (1,1) logical = false     % cup on the pedestal, picked up by the mission (CUP-08)
+    opts.Balls (1,1) double = 0            % balls from the launcher once the robot stands at the table (mission)
     opts.Carry (1,1) logical = true        % with the cup: arm task CARRY_CUP (false: fixed posture)
     opts.Save (1,1) logical = true         % store the run in results/runs (saveRun)
     opts.Name (1,:) char = ''              % its name, default from the settings
@@ -38,7 +39,7 @@ cfg.stateSource = opts.StateSource;
 cfg.cupHeld = opts.CupHeld;
 cfg.push = opts.Push;
 if ~isnan(opts.Mu), cfg.scenario.mu = opts.Mu; end
-cfg.cupPick = opts.CupPick;
+cfg.cupPick = opts.CupPick; cfg.launch.n = opts.Balls;
 if opts.NoiseSeed >= 0, cfg.noise = true; cfg.seed = opts.NoiseSeed; end
 if opts.Seed > 0, cfg.noise = true; cfg.seed = opts.Seed; end
 if ~isempty(opts.Start)
@@ -125,6 +126,7 @@ d = fileparts(which([mdl '.slx']));
 f = [dir(fullfile(d, '*Params.m')); dir(fullfile(d, '*Init.m'))];
 txt = '';
 for k = 1:numel(f), txt = [txt, fileread(fullfile(f(k).folder, f(k).name))]; end %#ok<AGROW>
+txt = [txt, fileread(which('defaultParams'))];      % shared values (table, ball) are built in too
 stampFile = fullfile(projectRoot(), 'work', ['paramsStamp_' mdl '.mat']);
 stale = true;
 if isfile(stampFile)

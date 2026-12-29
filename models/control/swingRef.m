@@ -6,7 +6,8 @@ function [s, q, v, a] = swingRef(s, t, dt, ee, est, qa, A)
 %   The hit: ee.p, ee.q = TCP pose, ee.twist = blade-centre velocity and hand
 %   rotation at ee.t_hit (strikeSolve); its joint angles from the same inverse
 %   kinematics and start posture as the planner. The plan is kept from
-%   A.swing.t_latch before the hit; one first seen less than A.swing.t_min
+%   A.swing.t_latch before the hit; a moving body (shift, step) is carried on at its
+%   speed for at most A.swing.t_body, and its speed is taken off the blade's; one first seen less than A.swing.t_min
 %   ahead is not taken. Without a hit the arm goes to A.swing.q_ready.
 %   s: armTaskInit().sw.
 %#codegen
@@ -19,9 +20,9 @@ end
 swinging = s.t_hit > t + dt;
 left = ee.t_hit - t;
 if (swinging && left > W.t_latch) || left > W.t_min
-    if ~swinging || norm(ee.p(:) - s.p) > 1e-9 || ee.t_hit ~= s.t_hit   % the plan is new or has moved
+    if ~swinging || norm(ee.p(:) - s.p) > 1e-9 || ee.t_hit ~= s.t_hit || norm(est.v_WB) > 0.05   % the plan is new or has moved, or the body moves
         RB = quatToR(est.q_WB);
-        pD = RB' * (ee.p(:) - est.p_WB(:));
+        pD = RB' * (ee.p(:) - est.p_WB(:) - est.v_WB(:) * min(left, W.t_body));   % from where the body will be at the hit
         RD = RB' * quatToR(ee.q);
         qh = W.q_ready;
         for k = 1:W.ik_iter
@@ -29,9 +30,18 @@ if (swinging && left > W.t_latch) || left > W.t_min
             qh = min(max(qh, A.q_min), A.q_max);
         end
         [~, ~, J] = armFk(qh, A.tcp + A.offset);
-        vh = (J' * J + 1e-6 * eye(6)) \ (J' * [RB' * ee.twist(1:3); RB' * ee.twist(4:6)]);
+        vh = (J' * J + 1e-6 * eye(6)) \ (J' * [RB' * (ee.twist(1:3) - est.v_WB(:)); RB' * ee.twist(4:6)]);
         if all(isfinite(qh)) && all(isfinite(vh)) && max(abs(vh)) < 3.5
-            s.qh = qh; s.vh = vh; s.t_hit = ee.t_hit; s.p = ee.p(:);
+            f = 1;                           % a late change: only as far toward the new hit as the joints' speed allows
+            if swinging
+                q1 = s.qh; v1 = s.vh; f = 0;
+                for i = 0:4
+                    if peakSpeed(s, q1 + (1 - i / 4) * (qh - q1), v1 + (1 - i / 4) * (vh - v1), left) <= W.v_lim, f = 1 - i / 4; break, end
+                end
+                qh = q1 + f * (qh - q1); vh = v1 + f * (vh - v1);
+            end
+            s.qh = qh; s.vh = vh; s.p = ee.p(:);
+            if f > 0, s.t_hit = ee.t_hit; end
             s.t_ret = s.t_hit + W.t_back;
         end
     end
@@ -52,6 +62,17 @@ else
 end
 q = min(max(s.q, A.q_min), A.q_max);
 v = s.v; a = s.a;
+end
+
+function m = peakSpeed(s, qf, vf, T)
+% Largest joint speed on the way from the current reference to (qf, vf) in T.
+m = 0;
+for i = 1:6
+    for k = 1:7
+        [~, v] = quinticTo(s.q(i), s.v(i), s.a(i), qf(i), vf(i), T, k / 8 * T);
+        m = max(m, abs(v));
+    end
+end
 end
 
 function [p, v, a] = quinticTo(p0, v0, a0, pf, vf, T, h)

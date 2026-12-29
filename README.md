@@ -41,9 +41,10 @@ A Stateflow chart joins them into one mission. Each task has numbered requiremen
 | Stairs, up and down | Working | Trot descent: 40 of 40 randomised runs meet every stair Must |
 | Cup on the stairs | Working | 42 of 42 flights without a fall, a spill or a shin touching a step |
 | Table tennis: keep-up | Working | 57 hits in 30 s, ball never lost (Must: 20) |
-| Table tennis: returning launched balls | Working | 200 of 200 balls in 20 randomised runs on estimated state, and 20 in a row on a further one (Must: 70 %) |
+| Table tennis: returning launched balls | Working | 200 of 200 balls in 20 randomised runs on estimated state, and 20 in a row on a further one (Must: 70 %); an earlier version, 28 December |
+| Table tennis: wide, fast (4 to 8 m/s) and spinning balls | Partly working | 14 of 20 balls in 2 randomised runs on estimated state, no fall |
 | Mission: scan, pick up, climb, descend | Working | 21 of 21 runs on estimated state, no fall, no spill |
-| Mission: with table tennis | **[TO COME]** | |
+| Mission: with table tennis | Working | 2 of 2 runs of the current version on estimated state, 20 of 20 balls returned, no fall, no spill |
 | Reinforcement learning correction for the cup | **[TO COME]** | |
 | Final randomised runs of all controllers, on estimated state | **[TO COME]** | |
 
@@ -114,17 +115,27 @@ stateDiagram-v2
     PICK_CUP --> CLIMB: cup lifted
     CLIMB --> AT_TOP: top landing
     AT_TOP --> DESCEND: after 2 s
-    DESCEND --> DONE: back on the floor
+    DESCEND --> RETURN_CUP: back on the floor
+    RETURN_CUP --> PLACE: at the pedestal
+    PLACE --> PICK_PADDLE: cup let go
+    PICK_PADDLE --> TO_TABLE: paddle in the hand
+    TO_TABLE --> PLAY: at the table
+    PLAY --> DONE: 6 s without a moving ball
     WALK --> DONE
     APPROACH_PEDESTAL --> FAILED
-    PICK_CUP --> FAILED: fault or 30 s timeout
+    PICK_CUP --> NO_CUP: no cup in the hand
+    PICK_CUP --> FAILED
     CLIMB --> FAILED
     AT_TOP --> FAILED
     DESCEND --> FAILED
     WALK --> FAILED
 ```
 
-**[TO COME]:** table tennis at the top of the stairs, checking that the cup is really in the hand, scanning again when the map is poor, and slowing down when the cup is close to spilling.
+Every state from RETURN_CUP to PLAY, and NO_CUP, also goes to FAILED on a fault (not drawn).
+
+After the descent the robot puts the cup back on its pedestal, picks up the paddle, turns to the table and returns ten balls. It finds the table's outline in its lidar points and corrects its own position with it.
+
+**[TO COME]:** scanning again when the map is poor, and slowing down when the cup is close to spilling.
 
 **Learned correction [TO COME].** A small policy, trained in Simulink on a reduced model of the arm on a moving base, will adjust the cup's path for what the slosh model misses. Reinforcement learning is limited to this correction; the walking stays model-based.
 

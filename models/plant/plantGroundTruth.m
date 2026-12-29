@@ -7,9 +7,11 @@ function g = plantGroundTruth(t, q, qd, tau_motor, base, feet, fc, tcp, trunk_co
 %   com  = whole-robot CoM, W
 %   cup  = [Q_WC(4); p(3); v_W(3); w_W(3); a_W(3)] of the cup frame
 %   xs   = slosh state [psi(2); s(2)], so = plantSlosh output [f_C; psi_eq; rise]
-%   xb   = ball [p(3); v(3); live; last event code] (Ball block, one step old)
-%   co   = pick-up cup [latched; p(3); q(4)] (CupObject block, one step old)
+%   xb   = ball [p(3); v(3); live; last event code; spin(3)] (Ball block, one step old)
+%   co   = pick-up cup [latched; p(3); q(4); paddle] (CupObject block, one step old)
+%        co(9): the paddle was picked up from its stand (plantPaddleObject)
 %#codegen
+P.paddle_held = P.paddle_held || co(9) > 0.5;
 g = P.gt0;
 g.t = t;
 g.valid = true;
@@ -71,6 +73,7 @@ g.q_obj = repmat([1; 0; 0; 0], 1, 3);
 % fun task: ball and paddle (blade centre)
 g.p_ball = xb(1:3);
 g.v_ball = xb(4:6);
+g.w_ball = xb(9:11);
 g.ball_event = BallEvent(int32(xb(8)));
 if P.paddle_held
     g.p_obj(:, 2) = s.p_tcp + Rg * P.paddle.offset(:);

@@ -1,4 +1,4 @@
-function r = strikeSolve(p, v, tgt, T, ph, q0, pB, RB, K, B, qs, vs, Ts)
+function r = strikeSolve(p, v, tgt, T, ph, q0, pB, RB, K, B, qs, vs, Ts, wb)
 %STRIKESOLVE Blade and joint state that returns a ball to a target point.
 %   r = strikeSolve(p, v, tgt, T, ph, q0, pB, RB, K, B): the ball (centre p,
 %   velocity v, W) shall fly to tgt in T seconds (drag model). The impact law
@@ -13,6 +13,9 @@ function r = strikeSolve(p, v, tgt, T, ph, q0, pB, RB, K, B, qs, vs, Ts)
 %   its limit, plus a penalty near the joint limits; Inf if not reachable).
 %   qs, vs, Ts (optional): joint state the swing goes on from and the time left
 %   for it; default: from rest at K.q_ready in K.T_sw.
+%   wb (optional): spin of the ball (rad/s, W). The rubber then turns part of it into
+%   speed along the blade (paddleBounce), and the return flies with the spin it leaves
+%   with; blade normal and speed are found by iteration.
 %#codegen
 vo = (tgt - p) / T + [0; 0; 0.5 * 9.81 * T];
 for k = 1:3
@@ -22,6 +25,17 @@ end
 n = vo - B.e_t * v;
 n = n / norm(n);
 vpn = n' * (vo + B.e * v) / (1 + B.e);
+if nargin > 13 && K.spin > 0
+    for k = 1:12
+        [v1, w1] = paddleBounce(v, wb, n, vpn * n, B);
+        pe = ballFlightSpin(p, vo, w1, T, B);
+        vo = vo + (tgt - pe) / T;                    % start speed that hits the target with the spin after the hit
+        dt = v1 - v; dt = dt - (n' * dt) * n;        % what friction adds along the blade
+        nn = vo - v - dt;
+        n = n + 0.7 * (nn / norm(nn) - n); n = n / norm(n);
+        vpn = vpn + 0.8 * n' * (vo - v1) / (1 + B.e);  % blade speed until the ball leaves as fast as it should
+    end
+end
 yaw = atan2(RB(2, 1), RB(1, 1));
 u = [-sin(yaw); cos(yaw); 0];
 u = u - (n' * u) * n; u = u / norm(u);

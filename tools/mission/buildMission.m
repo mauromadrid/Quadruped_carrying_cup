@@ -14,12 +14,20 @@ mdl = 'mission';
 add_block('simulink/Sources/Digital Clock', [mdl '/clock'], 'Position', [200 10 240 30], 'SampleTime', 'TS_PLAN');
 % --- reduce the inputs -----------------------------------------------------
 addMatlabFunction(mdl, 'Inputs', [300 40 420 200], ...
-    {'function [z, conf, dist, healthy, dApp, seen, grip, lift, stairs, distTop, distBot, vHand, onFeet, held] = fcn(est, map, diag, obj, st)', ...
+    {'function [z, conf, dist, healthy, dApp, seen, grip, lift, stairs, distTop, distBot, vHand, onFeet, held, dRet, dPlay, ePlay, noBall] = fcn(est, map, diag, obj, st, track)', ...
+     'persistent nb', ...
+     'if isempty(nb), nb = 0; end', ...
+     'if track, nb = 0; else, nb = nb + 0.02; end      % TS_PLAN', ...
+     'noBall = nb;', ...
+     'dPlay = norm(est.p_WB(1:2) - P.play(1:2));', ...
+     'q = est.q_WB; ey = atan2(2 * (q(1) * q(4) + q(2) * q(3)), 1 - 2 * (q(3)^2 + q(4)^2)) - P.play(4);', ...
+     'ePlay = abs(atan2(sin(ey), cos(ey)));', ...
      'z = est.p_WB(3);', ...
      'conf = map.confidence;', ...
      'dist = norm(est.p_WB(1:2) - P.goal(1:2));', ...
      'healthy = double(diag.healthy);', ...
      'dApp = norm(est.p_WB(1:2) - P.approach(1:2));', ...
+     'dRet = norm(est.p_WB(1:2) - P.return_goal(1:2));', ...
      'seen = double(obj.seen(1));', ...
      'grip = est.gripper_q;', ...
      'lift = est.p_tcp(3) - obj.p(3, 1);', ...
@@ -29,9 +37,9 @@ addMatlabFunction(mdl, 'Inputs', [300 40 420 200], ...
      'vHand = norm(est.twist_tcp(1:3));', ...
      'onFeet = double(all(est.contact));', ...
      'held = double(est.held_object == ObjectId.CUP);'}, ...
-    {'est', 'Bus: RobotStateBus'; 'map', 'Bus: ElevationMapBus'; 'diag', 'Bus: ControlDiagBus'; 'obj', 'Bus: ObjectPosesBus'; 'st', 'Bus: StairModelBus'}, 'TS_PLAN', {'P'});
-src = {'est', 'map', 'diag', 'objects', 'stairs'};
-for i = 1:5
+    {'est', 'Bus: RobotStateBus'; 'map', 'Bus: ElevationMapBus'; 'diag', 'Bus: ControlDiagBus'; 'obj', 'Bus: ObjectPosesBus'; 'st', 'Bus: StairModelBus'; 'track', 'boolean'}, 'TS_PLAN', {'P'});
+src = {'est', 'map', 'diag', 'objects', 'stairs', 'ball'};
+for i = 1:6
     s = [src{i} '/1'];
     if ~strcmp(get_param(ports.in.(src{i}), 'SampleTime'), 'TS_PLAN')
         p = get_param(ports.in.(src{i}), 'Position');
@@ -39,6 +47,22 @@ for i = 1:5
             'Position', [200 p(2) - 5 230 p(2) + 20], 'OutPortSampleTime', 'TS_PLAN');
         add_line(mdl, s, ['rt_' src{i} '/1']);
         s = ['rt_' src{i} '/1'];
+    end
+    if strcmp(src{i}, 'ball')
+        % one step late: perception reads which tool the mission holds, so the ball straight into
+        % the chart would close an algebraic loop
+        add_block('simulink/Signal Routing/Bus Selector', [mdl '/ball_sel'], 'Position', [240 300 245 320], 'OutputSignals', 'tracking,p');
+        addMatlabFunction(mdl, 'BallMoving', [248 340 253 360], ...   % a ball lying at the net is still tracked: it does not keep the game going
+            {'function on = fcn(tracking, p)', ...
+             'persistent q', ...
+             'if isempty(q), q = zeros(3, 1); end', ...
+             '[on, q] = ballMoving(q, tracking, p, P.d_ball);'}, {'tracking', 'boolean'}, 'TS_PLAN', {'P'});
+        add_block('simulink/Discrete/Unit Delay', [mdl '/ball_seen'], 'Position', [255 300 280 320], 'SampleTime', 'TS_PLAN', 'InitialCondition', 'false');
+        add_line(mdl, s, 'ball_sel/1');
+        add_line(mdl, 'ball_sel/1', 'BallMoving/1');
+        add_line(mdl, 'ball_sel/2', 'BallMoving/2');
+        add_line(mdl, 'BallMoving/1', 'ball_seen/1');
+        s = 'ball_seen/1';
     end
     add_line(mdl, s, sprintf('Inputs/%d', i));
 end
@@ -48,7 +72,7 @@ ch = sfroot().find('-isa', 'Stateflow.Chart', 'Path', [mdl '/MissionChart']);
 ch.ActionLanguage = 'MATLAB';
 ch.ChartUpdate = 'DISCRETE';
 ch.SampleTime = 'TS_PLAN';
-names = {'z', 'conf', 'dist', 'healthy', 'dApp', 'seen', 'grip', 'lift', 'stairs', 'distTop', 'distBot', 'vHand', 'onFeet', 'held'};
+names = {'z', 'conf', 'dist', 'healthy', 'dApp', 'seen', 'grip', 'lift', 'stairs', 'distTop', 'distBot', 'vHand', 'onFeet', 'held', 'dRet', 'dPlay', 'ePlay', 'noBall'};
 for i = 1:numel(names)
     d = Stateflow.Data(ch); d.Name = names{i}; d.Scope = 'Input';
 end
@@ -69,7 +93,12 @@ spec = {'STAND', 'mode = MissionMode.STAND;', [40 40]
         'PICK_CUP', 'mode = MissionMode.PICK_CUP;', [380 200]
         'CLIMB', 'mode = MissionMode.CLIMB; carry = 1;', [550 200]
         'AT_TOP', 'mode = MissionMode.STAND;', [720 200]
-        'DESCEND', 'mode = MissionMode.DESCEND;', [890 200]};
+        'DESCEND', 'mode = MissionMode.DESCEND;', [890 200]
+        'RETURN_CUP', 'mode = MissionMode.APPROACH_PEDESTAL; carry = 1;', [1060 200]
+        'PLACE', 'mode = MissionMode.PLACE; carry = -1;', [1060 40]
+        'PICK_PADDLE', 'mode = MissionMode.PICK_PADDLE; carry = -2;', [1230 40]
+        'TO_TABLE', 'mode = MissionMode.WALK;', [1400 40]
+        'PLAY', 'mode = MissionMode.TABLE_TENNIS; carry = -3;', [1400 200]};
 for k = 1:size(spec, 1)
     s = Stateflow.State(ch);
     s.Name = spec{k, 1};
@@ -87,6 +116,7 @@ tr = {'STAND', 'SCAN', '[after(P.t_stand, sec) && z > P.h_ok]'
       'WALK',  'FAILED', '[healthy < 0.5]'
       'APPROACH_PEDESTAL', 'PICK_CUP', '[dApp < P.approach_tol && after(P.t_settle, sec)]'
       'APPROACH_PEDESTAL', 'FAILED', '[healthy < 0.5]'
+      'PICK_CUP', 'RETURN_CUP', '[P.no_climb > 0.5 && grip < P.grip_closed && lift > P.lift_ok && vHand < P.v_still && held > 0.5 && after(P.t_pick_min, sec)]'
       'PICK_CUP', 'CLIMB', '[grip < P.grip_closed && lift > P.lift_ok && vHand < P.v_still && held > 0.5 && after(P.t_pick_min, sec)]'      % held: the arm torques show the cup (heldCup). Seed 20 once climbed without it
       'PICK_CUP', 'FAILED', '[healthy < 0.5]'
       'PICK_CUP', 'NO_CUP', '[after(P.t_pick_max, sec)]'                % no cup in the hand: stay standing, no emergency
@@ -95,8 +125,20 @@ tr = {'STAND', 'SCAN', '[after(P.t_stand, sec) && z > P.h_ok]'
       'CLIMB', 'FAILED', '[healthy < 0.5]'
       'AT_TOP', 'DESCEND', '[after(P.t_top, sec)]'
       'AT_TOP', 'FAILED', '[healthy < 0.5]'
+      'DESCEND', 'RETURN_CUP', '[P.place_cup > 0.5 && distBot < P.goal_tol && onFeet > 0.5]'
       'DESCEND', 'DONE', '[distBot < P.goal_tol && onFeet > 0.5]'
-      'DESCEND', 'FAILED', '[healthy < 0.5]'};
+      'DESCEND', 'FAILED', '[healthy < 0.5]'
+      'RETURN_CUP', 'PLACE', '[dRet < P.return_tol && onFeet > 0.5 && after(P.t_settle, sec)]'
+      'RETURN_CUP', 'FAILED', '[healthy < 0.5]'
+      'PLACE', 'PICK_PADDLE', '[P.game > 0.5 && grip > P.grip_open && after(P.t_place_min, sec)]'
+      'PICK_PADDLE', 'TO_TABLE', '[grip < P.grip_closed && vHand < P.v_still && after(P.t_paddle_min, sec)]'
+      'PICK_PADDLE', 'FAILED', '[healthy < 0.5]'
+      'TO_TABLE', 'PLAY', '[dPlay < P.play_tol && ePlay < P.play_yaw && onFeet > 0.5 && after(P.t_settle, sec)]'
+      'TO_TABLE', 'FAILED', '[healthy < 0.5]'
+      'PLAY', 'DONE', '[noBall > P.t_no_ball && after(P.t_game_min, sec)]'
+      'PLAY', 'FAILED', '[healthy < 0.5]'
+      'PLACE', 'DONE', '[grip > P.grip_open && after(P.t_place_min, sec)]'      % the hand never got there: it stays, holding the cup
+      'PLACE', 'FAILED', '[healthy < 0.5]'};
 for k = 1:size(tr, 1)
     t = Stateflow.Transition(ch);
     t.Source = st.(tr{k, 1});

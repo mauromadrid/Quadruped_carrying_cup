@@ -19,6 +19,8 @@ arguments
     opts.Table (1,1) struct = defaultParams().table
 end
 g = run.gt; G = opts.Table; p0 = defaultParams();
+if ~isfield(G, 'frame'), G.frame = [0 0 0]; end
+[Rf, f0] = playFrame(G); pF = (g.p_ball - f0') * Rf;     % ball in the table's play frame
 ev = int32(g.ball_event(:)); t = g.t(:);
 kc = [1; find(diff(ev) ~= 0) + 1];                   % samples where the event changes
 kl = kc(ev(kc) == int32(1));                         % LAUNCH
@@ -42,7 +44,7 @@ for i = 1:n
         known(i) = i < n; r.why(i) = "missed"; continue
     end
     known(i) = true;
-    q = g.p_ball(k(j + 1), 1:2) - [G.x0, G.y0];
+    q = pF(k(j + 1), 1:2) - [G.x0, G.y0];
     switch e(j + 1)
         case 2
             r.land(i, :) = q;
@@ -56,7 +58,7 @@ for i = 1:n
             r.why(i) = "net";
         otherwise                                    % floor
             r.land(i, :) = q;
-            kx = find(g.p_ball(k(j):k(j + 1), 1) - G.x0 > G.len, 1);
+            kx = find(pF(k(j):k(j + 1), 1) - G.x0 > G.len, 1);
             if ~isempty(kx), r.why(i) = "long"; elseif abs(q(2)) > G.width / 2, r.why(i) = "wide"; else, r.why(i) = "short"; end
     end
 end

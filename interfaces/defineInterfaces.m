@@ -10,7 +10,7 @@ function ddPath = defineInterfaces()
 %   Changing a bus: log it in docs/reference/decisions.md and bump
 %   IFACE_VERSION (minor = field appended at the end, major = rename/remove).
 
-IFACE_VERSION = '1.2';   % 1.2: TS_CTRL 1 kHz -> 500 Hz for NFR-05 (decision 2026-12-12); 1.1: Mission no longer reads ScenarioBus (decision 2026-12-10)
+IFACE_VERSION = '1.4';   % 1.4: TableFixBus, Perception -> StateSource (place at the table from the lidar); 1.3: ScenarioBus.launch_side, launch_spin, GroundTruthBus.w_ball, BallStateBus.w (harder balls, spin); 1.2: TS_CTRL 1 kHz -> 500 Hz for NFR-05 (decision 2026-12-12); 1.1: Mission no longer reads ScenarioBus (decision 2026-12-10)
 
 here = fileparts(mfilename('fullpath'));
 ddPath = fullfile(here, 'interfaces.sldd');
@@ -214,6 +214,7 @@ B(end+1, :) = {'GroundTruthBus', 'Plant -> GT variant, logging, 1 kHz', {
     'terrain_h_feet',        'double',  nf,      'm',   'Terrain height below each foot'
     'p_ball',                'double',  3,       'm',   'True ball position, W'
     'v_ball',                'double',  3,       'm/s', 'True ball velocity, W'
+    'w_ball',                'double',  3,       'rad/s', 'True ball spin, W'
     'ball_event',            'Enum: BallEvent', 1, '',  'Last ball event'
     'p_obj',                 'double',  [3 C.N_OBJ], 'm', 'True object positions (cup, paddle, pedestal)'
     'q_obj',                 'double',  [4 C.N_OBJ], '',  'True object orientations'
@@ -253,9 +254,17 @@ B(end+1, :) = {'ObjectPosesBus', 'Perception -> Planning, Mission, 10 Hz (Object
 B(end+1, :) = {'BallStateBus', 'Perception -> Planning, Mission, 100 Hz', {
     'p',         'double',  3, 'm',   'Ball position at t, W'
     'v',         'double',  3, 'm/s', 'Ball velocity at t, W'
+    'w',         'double',  3, 'rad/s', 'Ball spin at t, W (spinNet, held from the near table edge on)'
     'P_diag',    'double',  6, '',    'Covariance diagonal'
     'tracking',  'boolean', 1, '',    'Track established'
     'n_bounces', 'int32',   1, '',    'Table bounces since launch'
+    }};
+
+B(end+1, :) = {'TableFixBus', 'Perception -> StateSource (EKF), 10 Hz: correction of the estimated place at the table, p -> Rz(yaw) (p - from) + to', {
+    'id',   'int32',  1, '',    'Counts the corrections, 0: none yet'
+    'yaw',  'double', 1, 'rad', 'Turn about z'
+    'from', 'double', 3, 'm',   'Middle of the near table edge as seen with the estimated pose, W'
+    'to',   'double', 3, 'm',   'Where it is, W'
     }};
 
 B(end+1, :) = {'MissionCmdBus', 'Mission -> Perception, Planning, RLResidual, Control, 50 Hz', {
@@ -353,6 +362,8 @@ B(end+1, :) = {'ScenarioBus', 'TestHarness -> Plant, Mission, 1 kHz (held)', {
     'launch_t',       'double', C.N_LAUNCH_MAX,       's',   'Launch times'
     'launch_speed',   'double', C.N_LAUNCH_MAX,       'm/s', 'Launch speeds'
     'launch_aim',     'double', [2 C.N_LAUNCH_MAX],   'm',   'Aim offsets [y; z]'
+    'launch_side',    'double', C.N_LAUNCH_MAX,       'm',   'Nozzle to the left of its place (seen by the robot): angled balls'
+    'launch_spin',    'double', [3 C.N_LAUNCH_MAX],   'rad/s', 'Spin at launch, axes of the play frame'
     }};
 
 B(end+1, :) = {'FaultBus', 'TestHarness -> Plant, Perception, 1 kHz', {

@@ -12,7 +12,9 @@ function [s, ball, d] = ballEkf(s, t, det, est, P)
 %   hit shows only as a gate violation. With P.ball_ekf.ut true the prediction
 %   is unscented (ballPredictUT, the UKF of the comparison).
 %   A detection outside the gate means an unmodelled hit (or a wrong track):
-%   the filter restarts from it, the velocity from the next detection.
+%   the filter restarts from it, the velocity from the next detection. The points for
+%   the spin (spinNet) are kept if it is still the same flight. A ball that was flying
+%   away from the robot never is: the next one starts close to where it was.
 %   n_bounces counts the hits (modelled or restarts with the ball falling).
 %   d (diagnostics, for the replay tools): d.nis of this step's detection
 %   (NaN without one), d.event (0 none, 1 update, 2 restart after a hit,
@@ -30,6 +32,7 @@ pad = s.pad;
 if ~E.impact
     pad(14, :) = 0;
 end
+tc0 = s.t_meas; fresh = false; zs = zeros(3, 1);
 if det.detected && det.t > s.t_meas + 1e-6
     [pS, RS] = stereoPose(P.stereo);
     b = baseAt(s.base, det.t);                    % base pose at the capture time
@@ -38,13 +41,16 @@ if det.detected && det.t > s.t_meas + 1e-6
     Rm = (sig^2 + E.sigma_extra^2) * eye(3);
     restart = true;
     if s.n_meas >= 2
-        [xp, Pp, hit] = predict(s.x, s.P, det.t - s.t_x, s.t_x, pad, P);
+        [xp, Pp, hit] = predict(s.x, s.P, det.t - s.t_x, s.t_x, pad, P, s.w(:, 1 + s.tab));
+        up = s.x(6) < 0 && xp(6) > 0 && hit < 1;      % bounced on the table
         y = z - xp(1:3);
         Sy = Pp(1:3, 1:3) + Rm;
         d.nis = y' * (Sy \ y);
         if d.nis < E.gate || s.n_meas < 4
             K = Pp(:, 1:3) / Sy;
             s.x = xp + K * y;
+            if up, s.tab = true; end
+            if hit > 0, fresh = true; end
             IKH = eye(6) - K * [eye(3), zeros(3)];
             s.P = IKH * Pp * IKH' + K * Rm * K';      % Joseph form
             s.P = 0.5 * (s.P + s.P');
@@ -61,6 +67,11 @@ if det.detected && det.t > s.t_meas + 1e-6
     end
     if restart
         d.event = 3;
+        far = det.t - s.t_meas >= 0.05 || norm(z - s.z_last) > 0.4;       % another ball, not the next point of this one
+        [Rf, ~] = playFrame(P.table);
+        away = s.n_meas >= 2 && Rf(:, 1)' * s.x(4:6) > 0;
+        if far || away || s.n_meas < 1, fresh = true; s.tab = false; end
+        if ~fresh && s.n_meas >= 4 && s.x(6) < 0 && z(3) < P.table.z + 0.25, s.tab = true; end     % it left the prediction at its bounce
         if s.n_meas >= 4
             % established track left the gate: an unmodelled hit. Restart
             % from this detection; the next one gives the new velocity.
@@ -85,13 +96,20 @@ if det.detected && det.t > s.t_meas + 1e-6
     end
     s.z_last = z;
     s.t_meas = det.t;
+    zs = z;
+end
+if E.spin && det.t > 0 && (s.t_meas > tc0 || s.spin.n > 0)
+    if fresh, s.w(:) = 0; s.tab = false; end
+    [w, s.spin] = spinNet(s.spin, det.t, zs, s.t_meas > tc0, fresh, P.table, P.spin_net);
+    if s.spin.n >= P.spin_net.n_min, s.w = w; end
 end
 ball = P.tpl.ball;
 ball.t = t;
 ball.valid = s.n_meas >= 3 && t - s.t_meas < E.timeout;
-ball.p = zeros(3, 1); ball.v = zeros(3, 1); ball.P_diag = zeros(6, 1);
+ball.p = zeros(3, 1); ball.v = zeros(3, 1); ball.P_diag = zeros(6, 1); ball.w = zeros(3, 1);
 if s.n_meas >= 1
-    [xt, Pt] = predict(s.x, s.P, t - s.t_x, s.t_x, pad, P);
+    [xt, Pt] = predict(s.x, s.P, t - s.t_x, s.t_x, pad, P, s.w(:, 1 + s.tab));
+    ball.w = s.w(:, 1 + (s.tab || (s.x(6) < 0 && xt(6) > 0)));
     ball.p = xt(1:3); ball.v = xt(4:6);
     d.P = Pt;
     ball.P_diag = diag(Pt);
@@ -100,9 +118,11 @@ ball.tracking = ball.valid;
 ball.n_bounces = int32(s.n_bounces);
 end
 
-function [x, Pc, hit] = predict(x, Pc, T, t0, pad, P)
+function [x, Pc, hit] = predict(x, Pc, T, t0, pad, P, w)
 if P.ball_ekf.ut
     [x, Pc, hit] = ballPredictUT(x, Pc, T, t0, pad, P);     % UKF comparison
+elseif P.ball_ekf.spin
+    [x, Pc, hit] = ballPredict(x, Pc, T, t0, pad, P, w);
 else
     [x, Pc, hit] = ballPredict(x, Pc, T, t0, pad, P);
 end

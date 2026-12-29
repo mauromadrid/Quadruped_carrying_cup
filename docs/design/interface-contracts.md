@@ -132,6 +132,7 @@ Benchmark controllers map to variants: **D** = Control D, RLResidual Off; **W** 
 | `StairModelBus` | Perception | 10 Hz | Planning, Mission |
 | `ObjectPosesBus` | Perception | 10 Hz | Planning, Mission |
 | `BallStateBus` | Perception | 100 Hz | Planning, Mission |
+| `TableFixBus` | Perception | 10 Hz | StateSource (EKF) |
 | `MissionCmdBus` | Mission | 50 Hz | Perception, Planning, RLResidual, Control |
 | `GaitScheduleBus` | Planning | 50 Hz | Control, RLResidual |
 | `FootholdPlanBus` | Planning | 50 Hz | Control (reference interpolator) |

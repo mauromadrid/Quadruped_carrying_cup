@@ -1,42 +1,59 @@
-# Table tennis in the full mission (proposal, 2026-12-28)
+# Table tennis in the full mission
 
-Status: proposed, waiting for Mauro's choice of place. Nothing of this is built yet.
+Status 2026-12-28: built and flown. The place in the mission (after the descent) is a proposal, Mauro can still change it.
 
-## Where the game goes
+## Sequence
 
-| | A. After the descent, on the floor (recommended) | B. On the top landing (MIS-01 as written) |
+`... CLIMB -> STAND (top) -> DESCEND -> APPROACH_PEDESTAL -> PLACE -> PICK_PADDLE -> WALK -> TABLE_TENNIS -> DONE`
+
+| State | What happens | Ends when |
 |---|---|---|
-| Room | Floor slab of 20 x 20 m | Landing 1.5 m deep and 1.2 m wide; the table is 2.74 x 1.525 m |
-| Cup | Goes back to the pedestal it came from, at a height the arm is known to reach | Needs a second pedestal on the landing |
-| Paddle | On a stand beside the pedestal | Carried up, or a stand on the landing |
-| After the game | Mission ends | Swap the paddle for the cup again, then descend |
+| APPROACH_PEDESTAL | Back to x = -0.12 m with the cup. Closer (0.16 m, where the descent ends) arm joint 4 met its stop 7 cm above the spot and the cup was dropped | Within 4 cm, all feet down, 2 s |
+| PLACE | `placePlan`: over the spot of the pick-up, down, let go, back. Its height is kept relative to the feet, because the estimated height drifts 15 to 22 mm in a mission. The arm stays in CARRY_CUP until the cup stands (with GRASP the body's last step spilled it) and never opens more than 15 mm from the spot | Gripper open, 12 s |
+| PICK_PADDLE | `graspPlan` to the paddle's stand at (0.25, -0.75), handle 0.80 m high: a known place, no camera search, not weighed | Gripper closed, hand at rest, 13 s |
+| WALK | Trot turn by 180 degrees to `params.table.frame` (-0.4, 0), back to the stairs | Within 5 cm and 0.05 rad |
+| TABLE_TENNIS | Stand and return the balls (`returnPlan`) | No ball in sight for 6 s |
+
+## Why after the descent and not on the top landing (MIS-01 as written)
+
+| | After the descent | On the top landing |
+|---|---|---|
+| Room | Floor of 20 x 20 m | 1.5 m deep, 1.2 m wide; the table is 2.74 x 1.525 m |
+| Cup | Back to the pedestal it came from | A second pedestal on the landing |
 | Risk | A failed game cannot spoil the stairs or the cup | A fall during the game costs the descent |
-| Cost | MIS-01 order changes: scan, pick cup, climb, descend, place cup, play | The landing in the plant and the stair map must grow to about 5 m |
 
-## Sequence for A
+## Changes outside the planner
 
-`DESCEND -> APPROACH_PEDESTAL -> PLACE -> PICK_PADDLE -> WALK (turn to the table) -> TABLE_TENNIS -> DONE`
+- Plant: the hand can let go of the cup (it stands if let go at most 1 cm above and 5 degrees tilted, else it falls); the paddle latches on its stand (`plantPaddleObject`, 3 cm); table and launcher in a play frame (`playFrame`); the launcher's schedule starts when the robot has stood at the table with the paddle for 3 s (`launcherReady`). The robot gets no signal from the launcher.
+- Mission reads whether a ball is in sight one step late: perception reads from Mission which tool is in the hand, and a direct connection was an algebraic loop.
+- No bus or port change (IFACE unchanged).
 
-1. PLACE: the grasp path in reverse (`graspPlan`): above the pedestal, down, open, back. Done when the arm torques no longer show the cup and the gripper is open.
-2. PICK_PADDLE: `graspPlan` with the paddle's grip point. The stand's position is part of the nominal course, as the pedestal area is now.
-3. WALK: turn about 180 degrees and trot to the playing position. The stairs are ahead of the robot, so the table stands behind it.
-4. TABLE_TENNIS: 10 balls, then DONE. A missed ball does not fail the mission.
+## Results (controller W, estimated state)
 
-## What has to change
+| Run | Balls returned | Fall / spill | FUN-05, largest | Foot slip |
+|---|---|---|---|---|
+| Without the stairs, seed 0 | 5 of 5 | none | 32.5 mm | 3.0 mm |
+| Full mission, seed 0 | 10 of 10 | none | 36.3 mm | 3.9 mm |
+| Full mission, seed 3 | 10 of 10 | none | 32.6 mm | 4.7 mm |
+| Full mission, seed 8 | 10 of 10 | none | 32.6 mm | 2.8 mm |
+| Full mission, seed 13 | 10 of 10 | none | 38.8 mm | 3.2 mm |
+| New cup pick-up, seed 0 | 10 of 10 | none | 40.9 mm | 4.4 mm |
+| New cup pick-up, seed 3 | 10 of 10 | none | 45.7 mm | 5.5 mm |
+| Table height from the feet, seed 3 | 10 of 10 | none | 46.8 mm | 5.5 mm |
+| Table height from the feet, seed 5 | 10 of 10 | none | 44.6 mm | 7.6 mm |
+| Table height from the feet, seed 1 | 10 of 10 | none | 49.9 mm | 4.2 mm |
+| Table height from the feet, seed 2 | 10 of 10 | none | **78.8 mm** | 5.8 mm |
 
-| Part | Change |
-|---|---|
-| Plant | Cup can be released (now the weld is for good); paddle on a stand, welded when grasped; tool mass switches cup, none, paddle during a run; table with a yaw angle, together with the stairs scene; launcher starts on a mission time or signal, not at a fixed time |
-| Planner, ball filter | Work in the table's frame: now both assume the table lies along world x and starts at a fixed place |
-| Table position | Probably no new sensing. At the end of six saved 95 s missions (EKF, seeds 2, 3, 8, 13, 14, 20) the estimate was 10 to 15 mm off in x, up to 15 mm in y, 15 to 22 mm in z, and up to 1.6 deg in heading. Offline (ideal arm, standing robot, 16 balls per case) nothing was lost with these errors, nor with 3 deg or 4 cm of height alone; 3 deg moves the landing point 16 to 17 cm sideways. The turn and the walk to the table add error, still to be measured |
-| Mission chart | The states above; new `ObjectId`/mode use only, no new bus fields expected |
-| Tests | Place and re-grasp alone, game from a turned start, then full missions on random seeds |
+The mission takes 162 to 165 s. The predicted ball position 100 ms before the hit meets the Must (5 cm) except in seed 2, and never the Should (2 cm); in runs that start at the table it was at most 20 mm. The cause is the robot's own estimate. Its height is 25 to 40 mm too high at the table: about 15 mm from the stairs, about 12 mm from the trot turn to the table and up to 13 mm from the game. In seed 2 its heading was also 2.2 degrees off after the turn, which moves the ball 7 cm sideways. Relative to the robot the ball's estimate was at most 17 mm off in seeds 0, 3 and 5, which is why the hits work. FUN-05 is measured in the world, so it needs a correction of the estimate at the table, for example from the table's edge.
 
-## Order of work
+The filter and the planner take the table's height from the ground under the feet (`tableHeight`), so the bounce fits the estimated height. This does not change FUN-05 (seed 3: 45.7 mm before, 46.8 mm after); one flight each is too little to tell whether the returns land better.
 
-1. Table frame in planner and filter, tested offline with a turned table (no plant change).
-2. PLACE, then PICK_PADDLE, each flown alone from the pose where the descent ends.
-3. Fly the game in the full model with these pose errors put in on purpose, to confirm the offline result.
-4. The whole chain on seeds 0 to 24.
+## Cup pick-up: gripper and pedestal
 
-Main risks: the changes in the plant (release of the cup, tool change during a run) are the largest part of the work. Fallback: show the game as its own task beside the mission.
+Measured with the gripper's mesh against the pedestal. From x = 0.1 m the pose before the grip was out of reach: arm joint 4 met its stop, the hand hung up to 0.4 m behind its path, then swept 10 cm too low and cut up to 45 mm into the pedestal (seeds 0, 3 and 8). Now the robot stops for the pick-up 12 cm further back (`missionParams` `P.approach`) and the hand comes from 10 cm above (`planningParams` `h_pre`). In seeds 0 and 3 the hand then stays within about 10 mm of its path.
+
+## Limits
+
+- No contact model for the arm and legs against pedestals, table, cup and paddle stand. In seeds 0 and 3, measured from the links' centre lines: paddle to cup 15 cm, legs to pedestal 11 cm. With the gripper's mesh: 9 to 14 mm to the paddle stand; 5 to 6 mm of overlap with the pedestal's top while it holds the cup there (the grip point is 3 cm above the top), so a real cup would need a higher grip. The mesh also overlaps the cup by about 35 mm when it lets go; the opening jaw was not looked at further.
+- The stand's and the table's positions are known to the mission, not measured, and not randomised.
+- The cup's 0.5 kg stay in the arm's feedforward while it lifts the paddle (0.15 kg); the joint control corrects it.

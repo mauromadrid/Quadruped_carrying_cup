@@ -1,4 +1,4 @@
-function [x, P, hit] = ballPredict(x, P, T, t0, pad, Pp)
+function [x, P, hit] = ballPredict(x, P, T, t0, pad, Pp, wb)
 %BALLPREDICT Ball EKF prediction over T seconds from time t0, with the
 %   paddle impact (the robot knows its own paddle: a known input, not a
 %   random jump). Steps of at most 5 ms: drag flight (ballFlight) with
@@ -17,17 +17,23 @@ function [x, P, hit] = ballPredict(x, P, T, t0, pad, Pp)
 %   pose taken from the newest sample at or before each step, moved with its
 %   velocity. hit: 1 when an impact was applied.
 %   Pp: perceptionParams (P.ball, P.paddle, P.ball_ekf).
+%   wb (optional): spin of the ball (rad/s, W), a known input: Magnus force in the
+%   flight and the spinning bounce on the table (ballBounceSpin).
 %#codegen
+spin = nargin > 6;
+if ~spin, wb = zeros(3, 1); end
 E = Pp.ball_ekf;
 B = Pp.ball;
 hit = 0;
 n = max(1, ceil(abs(T) / 0.005));
 h = T / n;
 qc = E.q_acc^2;
+if spin && any(wb ~= 0), qc = E.q_spin^2; end        % an estimated spin is in: allow for its error
 tau = t0;
 for k = 1:n
     p = x(1:3); v = x(4:6);
     [p1, v1, F] = ballFlight(p, v, h, B.kd);
+    if spin, am0 = B.km * cross(wb, v); p1 = p1 + am0 * h^2 / 2; v1 = v1 + am0 * h; end
     impact = false;
     if h > 0
         [on, c, nb, vp, w] = paddleAt(pad, tau);
@@ -73,17 +79,27 @@ for k = 1:n
         G = Pp.table;
         s = max(p(3) - G.z - B.r, 0) / (p(3) - p1(3));   % 0: the estimate is a little inside the table
         [pc, vc, F1] = ballFlight(p, v, s * h, B.kd);
-        if pc(1) > G.x0 && pc(1) < G.x0 + G.len && abs(pc(2) - G.y0) < G.width / 2 && vc(3) < 0
+        [Rf, f0] = playFrame(G); pf = Rf' * (pc - f0);
+        if pf(1) > G.x0 && pf(1) < G.x0 + G.len && abs(pf(2) - G.y0) < G.width / 2 && vc(3) < 0
             impact = true;
             Jv = diag([G.e_t, G.e_t, -G.e]);
             vplus = Jv * vc;
+            if spin                                   % slope of the spinning bounce by differences
+                w0 = wb;
+                [vplus, wb] = ballBounceSpin(vc, w0, [0; 0; 1], zeros(3, 1), G.e, G.mu, G.grip, B.r);
+                for j = 1:3
+                    dv = zeros(3, 1); dv(j) = 1e-4;
+                    vj = ballBounceSpin(vc + dv, w0, [0; 0; 1], zeros(3, 1), G.e, G.mu, G.grip, B.r);
+                    Jv(:, j) = (vj - vplus) / 1e-4;
+                end
+            end
             am = [0; 0; -9.81] - B.kd * norm(vc) * vc;
             ap = [0; 0; -9.81] - B.kd * norm(vplus) * vplus;
             Xi = blkdiag(eye(3), Jv) + ([vplus; ap] - [vc; Jv * am]) * [0 0 1 0 0 0] / vc(3);
             [p1, v1, F2] = ballFlight(pc, vplus, (1 - s) * h, B.kd);
             P = F1 * P * F1' + qn(qc, s * h);
             w = ([vplus; ap] - [vc; Jv * am]) / vc(3);        % effect of 1 m of table height error (when it bounces)
-            P = Xi * P * Xi' + blkdiag(zeros(3), diag((E.sig_tab * vc).^2)) + E.sig_ztab^2 * (w * w');
+            P = Xi * P * Xi' + blkdiag(zeros(3), diag((E.sig_tab * vc).^2 + double(spin) * E.sig_vspin^2 * [1; 1; 0])) + E.sig_ztab^2 * (w * w');
             P = F2 * P * F2' + qn(qc, (1 - s) * h);
         end
     end

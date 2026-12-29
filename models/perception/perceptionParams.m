@@ -33,9 +33,12 @@ P.stereo = p.sensors.stereo;
 P.ball = p.ball;
 P.paddle = p.paddle;
 P.grip_closed = p.cup.grip_closed;           % rad, opening below which the gripper holds something
+P.r_foot = 0.032;                          % m, as in planningParams
 P.table = p.table; P.table.z = p.table.h;   % table bounce in the ball EKF: known table, its top at z (W)
 P.ball_ekf = struct('q_acc', 0.02, ...      % m/s^2/sqrt(Hz), white-acceleration density (drag and spin model error; NEES-tuned)
     'impact', true, ...                     % predict paddle hits from the blade state (ballPredict)
+    'spin', p.ball.spin_on > 0, ...        % spin from the ball's path (spinNet) in the prediction and in ball.w
+    'q_spin', 0.30, 'sig_vspin', 0.4, ...  % as q_acc, and m/s along the table at the bounce: error of the estimated spin (40 to 60 rad/s early in the flight)
     'ut', false, ...                        % unscented prediction (ballPredictUT), for the UKF comparison
     'sig_e', 0.05, ...                      % restitution e uncertainty
     'sig_et', 0.05, ...                     % tangential restitution e_t uncertainty
@@ -48,9 +51,16 @@ P.ball_ekf = struct('q_acc', 0.02, ...      % m/s^2/sqrt(Hz), white-acceleration
     'gate', 16, ...                         % chi-square (3 dof, about 4 sigma): outside, an unmodelled hit
     'sigma_extra', 0.001, ...               % m, added to the detection noise
     'timeout', 0.1);                        % s, track lost without detections
+P.spin_net = spinNetParams();
+% the place at the table from its outline (tableFix, tableFit)
+P.fix = struct('near', 0.5, 'frames', 20, 'wait', 1.5, 'max', int32(2), ...   % m from the place to play; 10 Hz frames per fit; s until the next one
+    'small', 0.008, 'small_yaw', deg2rad(0.6), 'large', 0.25, 'turn', deg2rad(8), ...        % smaller corrections are not worth it, larger ones not believed
+    'thick', p.table.thick, 'nb', 8, 'iter', 5, 'band', 0.08, 'm', [0.08 0.3], 'len', 1.0, 'n_min', 200, 'n_bin', 4, ...
+    'q', 0.02, 'rim', 0.012, 'w_tol', [0.06 0.3], 'n_line', 8);    % rim: range noise makes the near edge look this much closer
 dd = Simulink.data.dictionary.open('interfaces.sldd');
 P.tpl.map = Simulink.Bus.createMATLABStruct('ElevationMapBus', [], [1 1], dd);
 P.tpl.stairs = Simulink.Bus.createMATLABStruct('StairModelBus', [], [1 1], dd);
 P.tpl.objects = Simulink.Bus.createMATLABStruct('ObjectPosesBus', [], [1 1], dd);
+P.tpl.fix = Simulink.Bus.createMATLABStruct('TableFixBus', [], [1 1], dd);
 P.tpl.ball = Simulink.Bus.createMATLABStruct('BallStateBus', [], [1 1], dd);
 end

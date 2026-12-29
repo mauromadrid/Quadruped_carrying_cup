@@ -43,12 +43,39 @@ end
 if mission.ee_task == EeTask.CARRY_CUP && ~s.cup.ready
     want = 0;                               % stand until the cup is in its carry position
 end
+% table tennis returns: a wide stance, so that the body can shift further for a ball
+returning = nargin > 6 && mission.mode == MissionMode.TABLE_TENNIS && mission.strike_enable && mission.target_zone >= 0;
+if returning
+    P.p_nom(2, :) = P.p_nom(2, :) + sign(P.p_nom(2, :)) * P.ret.wide;
+    P.p_nom(1, :) = P.p_nom(1, :) + [1 1 -1 -1] * P.ret.long;
+    away = P.quick.on && (s.side.at ~= 0 || s.side.step || norm(s.shift) > 0.03);      % beside its place or leaning: no steps in place
+    [want, s.st] = readyStance(s.st, t, want, ball.tracking || away, est, P.p_nom, P.ret);
+    Rf = playFrame(P.table); nyT = Rf(1:2, 2);
+    s.side = returnSide(s.side, t, ball, mission.goal_pose, P.ret, P.table, P.ball);
+    pSide = mission.goal_pose(1:2) + nyT * s.side.goal;          % where the base shall be
+    if P.quick.on && s.side.goal == 0, pSide = mission.goal_pose(1:2) + nyT * s.side.at; end     % the body goes back with the feet, not before them
+    tol = 0.03; if s.gait == 1, tol = 0.01; end
+    if P.quick.on
+        % one quick step: each diagonal pair swings once to its place beside pSide, then the robot stands
+        if s.side.step && s.gait == 1 && t > s.t0 + P.quick.period - 0.5 * dt, s.side.step = false; s.t_lo(:) = P.never; s.t_td(:) = P.never; end   % no second round: the next swings were already set for now
+        if ~s.side.step && s.gait == 0 && abs(s.side.goal - s.side.at) > 0.02 && ...
+                (s.side.goal ~= 0 || (norm(s.shift) < 0.02 && norm(s.shift_v) < 0.05))     % back only once the body is over its feet
+            s.side.step = true; s.side.at = s.side.goal;
+        end
+        if s.side.step, want = 1; end
+    elseif norm(pSide - s.p_ref(1:2)) > tol || norm(s.v_ref(1:2)) > 0.1
+        want = 1;
+    end
+else
+    s.side.goal = 0; s.side.t_hit = 0; s.side.step = false; s.side.at = 0; pSide = s.p_ref(1:2); nyT = zeros(2, 1);
+end
 if want ~= s.gait
     % the crawl stops only with all feet down: stopped with a foot in the air, the body moved back
     % to the middle over three feet and the late foot's landing jolted the legs (43 % of a joint's limit)
     if s.gait == 0 || (want == 0 && s.gait ~= 2) || ~anySwing(s, t)
         s.gait = want;
         s.t0 = t + P.t_start;
+        if s.side.step, s.t0 = t + dt; end
         s.ph = 0;
         if want == 2 && firstRear(est, mission, stairs) > P.first_far
             s.ph = 0.5;
@@ -97,7 +124,7 @@ elseif s.gait == 0
 end
 if s.gait == 1
     G = P.trot;
-    if s.slow, G = P.trot_st; end
+    if s.slow, G = P.trot_st; elseif s.side.step, G = P.quick.gait; end
 elseif s.slow
     G = Gd;
 else
@@ -245,6 +272,7 @@ ndv = norm(dv);
 if ndv > P.a_max * dt
     dv = dv * (P.a_max * dt / ndv);
 end
+if returning && (s.gait == 1 || P.quick.on), dv = stepMove(s.v_ref(1:2), pSide - s.p_ref(1:2), P.ret, dt, 1 + (s.side.goal == 0)) - s.v_ref(1:2); end    % side steps to a ball
 s.v_ref(1:2) = s.v_ref(1:2) + dv;
 if ~held
     s.p_ref(1:2) = s.p_ref(1:2) + s.v_ref(1:2) * dt;
@@ -438,12 +466,13 @@ if s.gait == 2
     shiftGoal = gs * (c - s.p_ref(1:2) - comOff);
 end
 % table tennis, standing: the body leans toward a ball to the side of the arm's reach (FUN-03)
-returning = nargin > 6 && mission.mode == MissionMode.TABLE_TENNIS && mission.strike_enable && mission.target_zone >= 0;
-if returning && s.gait ~= 2
-    s.lean = returnLean(s.lean, ball, s.p_ref, P.ret);
-    shiftGoal = [0; s.lean];
+if returning && (s.gait == 0 || s.side.goal ~= 0 || s.side.step)
+    s.fore = returnFore(s.fore, ball, pSide, P.ret, P.table);
+    nxT = [nyT(2); -nyT(1)];                    % toward the table
+    s.lean = returnLean(s.lean, ball, pSide + nxT * s.fore.goal, P.ret, P.table);
+    shiftGoal = nyT * s.lean + nxT * s.fore.goal;
 else
-    s.lean = 0;
+    s.lean = 0; s.fore.goal = 0; s.fore.on = false;
 end
 dsh = (shiftGoal - s.shift) * min(dt / G.tau_shift, 1);
 % rate limit: with the feet landing on target the goal jumped 15 cm when a
@@ -452,7 +481,7 @@ dsh = (shiftGoal - s.shift) * min(dt / G.tau_shift, 1);
 if norm(dsh) > P.shift_rate * dt
     dsh = dsh * (P.shift_rate * dt / norm(dsh));
 end
-if P.shift_w > 0 && s.gait ~= 1
+if P.shift_w > 0 && (s.gait ~= 1 || returning)
     ws = P.shift_w_stop;                    % standing: back to the middle
     if s.gait == 2, ws = G.shift_w; elseif returning, ws = P.ret.lean_w; end
     [s.shift, s.shift_v] = shiftMove(s.shift, s.shift_v, shiftGoal, ws, dt);
@@ -605,6 +634,7 @@ for i = 1:4
             pxy = pb + s.lo_rel(:, i) + go * (P.push_travel / ng);
         end
     end
+    if s.side.step, pxy = pSide + Rtd * P.p_nom(1:2, i); end      % the quick side step: straight to its place
     fromFloor = false;
     [zg, pxy] = stairTerrain(pxy, stairs, mNos, P.m_riser, fwdBias, s.z0);
     inSwing = t >= s.t_lo(i) && t < s.t_td(i);
@@ -914,9 +944,18 @@ body.w_now = [0; 0; s.yaw_rate + rateScan];
 % crawl: the horizon carries the body shift ahead of each coming swing
 % (controller W's MPC), the same rule as s.shift stepped at DT_MPC
 sh = s.shift; shv = s.shift_v;
+ps = s.p_ref; vs = s.v_ref;                 % the side step ahead
 for k = 1:P.n_mpc
     tk = (k - 1) * P.dt_mpc;
-    pk = s.p_ref + s.v_ref * tk;
+    pk = s.p_ref + s.v_ref * tk; vk = s.v_ref;
+    if returning && P.quick.on
+        if k > 1
+            for j = 1:3
+                vs(1:2) = stepMove(vs(1:2), pSide - ps(1:2), P.ret, P.dt_mpc / 3, 1 + (s.side.goal == 0)); ps = ps + vs * P.dt_mpc / 3;
+            end
+        end
+        pk = ps; vk = vs;
+    end
     if s.gait == 2 && k > 1 && P.shift_horizon
         jk = 0;
         for la = 0:0.04:0.6
@@ -943,16 +982,29 @@ for k = 1:P.n_mpc
         end
     end
     pk(1:2) = pk(1:2) + sh;
-    body.x_ref(:, k) = [0; -s.pitch; yb + (s.yaw_rate + rateScan) * tk; pk; 0; 0; s.yaw_rate; s.v_ref + [shv; 0]];
+    body.x_ref(:, k) = [0; -s.pitch; yb + (s.yaw_rate + rateScan) * tk; pk; 0; 0; s.yaw_rate; vk + [shv; 0]];
 end
 
 ee = P.tpl.ee;
 ee.task = EeTask.POSTURE;
 ee.q = [1; 0; 0; 0];
-if mission.ee_task == EeTask.GRASP && nargin > 7
-    [ee, s.grasp] = graspPlan(s.grasp, t, est, objects, P.grasp, ee);
-else
+if mission.ee_task == EeTask.GRASP && mission.mode == MissionMode.PLACE
+    ep = est;
+    if ~s.place.init && s.cup.init, ep.p_tcp = s.cup.p; end            % from the carry path's reference: no step
+    [ee, s.place] = placePlan(s.place, t, ep, s.spot, P.place, ee);
     s.grasp.init = false;
+elseif mission.ee_task == EeTask.GRASP && mission.mode == MissionMode.PICK_PADDLE && nargin > 7
+    ob = objects;                                  % known place, height from the feet (no drift)
+    ob.p(:, 1) = [P.pad_stand(1:2); P.pad_stand(3) + mean(est.p_feet(3, :))];
+    ob.seen(1) = true;
+    [ee, s.grasp] = graspPlan(s.grasp, t, est, ob, P.graspPad, ee);
+    s.place.init = false;
+elseif mission.ee_task == EeTask.GRASP && nargin > 7
+    [ee, s.grasp] = graspPlan(s.grasp, t, est, objects, P.grasp, ee);
+    if s.grasp.phase == 3, s.spot = [s.grasp.grip(1:2); s.grasp.grip(3) - mean(est.p_feet(3, :))]; end
+    s.place.init = false;
+else
+    s.grasp.init = false; s.place.init = false;
 end
 if mission.ee_task == EeTask.CARRY_CUP
     [ee, s.cup] = cupPlan(s.cup, t, est, s.p_ref, s.v_ref, s.yaw, s.yaw_rate, s.pitch, P.cup, ee);
@@ -963,8 +1015,10 @@ if nargin > 6 && mission.mode == MissionMode.TABLE_TENNIS && mission.strike_enab
     if mission.target_zone < 0           % fun task L1: keep the ball bouncing on the paddle (legs stand)
         ee = keepUpPlan(t, ball, est, P.keepup, P.ball);
     else                                 % L2 to L4: return the launcher's balls, to the zone asked for
-        eh = est; eh.p_WB(2) = eh.p_WB(2) + s.lean - s.shift(2);       % where the lean brings the body until the hit
-        [ee, s.ret] = returnPlan(s.ret, t, ball, eh, mission.target_zone, P.ret, P.ball, P.table);
+        Tg = P.table; Tg.z = tableHeight(P.table, est, P.r_foot);
+        eh = est; Rf = playFrame(P.table); ny = Rf(1:2, 2);
+        eh.p_WB(1:2) = eh.p_WB(1:2) + ny * s.lean + Rf(1:2, 1) * s.fore.goal - s.shift + (pSide - s.p_ref(1:2));   % where the shift and the steps bring the body until the hit
+        [ee, s.ret] = returnPlan(s.ret, t, ball, eh, mission.target_zone, P.ret, P.ball, Tg);
     end
 end
 post = P.tpl.post;
@@ -1095,7 +1149,7 @@ if tk < s.t0
     return
 end
 tau = (tk - s.t0) / G.period + G.off(i) + s.ph;
-sw = (tau - floor(tau)) >= G.duty;
+sw = (tau - floor(tau)) >= G.duty && ~(s.side.step && tk >= s.t0 + G.period);     % the side step is one cycle
 end
 
 function y = inSwingNow(t, s, i)

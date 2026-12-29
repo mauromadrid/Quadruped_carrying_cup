@@ -174,8 +174,15 @@ P.cup = struct('home', A.carry.home, 'q_home', qh, 'k_pitch', A.carry.k_pitch, '
 pm = p.mission.pedestal_area;
 P.grasp = struct('n_try', 3, 't_check', 0.5, 't_fresh', 1.5, 'regrip', 0.05, 'prior', [mean(pm(1:2)); mean(pm(3:4)); p.pedestal.pose(3) + p.cup.grip_height], ...
     'd_look', 0.22, 'h_look', 0.16, 'wrist', p.sensors.wrist.xyz, 't_look', 2.5, ...
-    'd_pre', 0.10, 'h_pre', 0.02, 't_pre', 2.0, 't_in', 1.5, 'closed', p.cup.grip_closed, ...
+    'd_pre', 0.10, 'h_pre', 0.10, 't_pre', 2.0, 't_in', 1.5, 'closed', p.cup.grip_closed, ...
     't_close', 0.4, 'lift', 0.06, 't_lift', 1.5, 'home', A.carry.home, 't_move', 4.0, 'dt', P.dt);
+P.grasp.check = true;
+% the paddle from its stand (PICK_PADDLE): the same path to a known place, no search
+P.pad_stand = p.paddle.stand(1:3)' - [0; 0; P.r_foot];     % height above the foot sphere centres
+P.graspPad = P.grasp; P.graspPad.check = false; P.graspPad.prior = p.paddle.stand(1:3)';
+% put the cup back where it was picked up (placePlan.m)
+P.place = struct('h_above', 0.08, 'gap', 0, 'tol', 0.015, 'd_back', 0.12, 'h_up', 0.10, 'open', 0.5, 't_open', 0.3, ...
+    't_above', 4.0, 't_down', 2.5, 't_rest', 0.8, 't_back', 2.0, 't_up', 1.5, 'dt', P.dt);
 P.keepup = struct('tcp_home', A.tcp_home, 'offset', A.offset', 'apex', 0.35, 'k_xy', 1.0, ...
     'tilt_max', deg2rad(20), 'v_max', 2.0, 'reach', 0.12, 't_min', 0.02);
 % fun task L2 returns (returnPlan.m, strikeSolve.m)
@@ -183,10 +190,18 @@ P.table = p.table; P.table.z = p.table.h;     % top height, W
 P.ret = struct('q_ready', A.swing.q_ready, 'tcp', A.tcp, 'offset', A.offset, ...
     'q_min', A.q_min + 0.03, 'q_max', A.q_max - 0.03, 'w_max', 0.85 * pi, ...   % rad/s, planned joint speed 1 in the cost
     'T_sw', 0.5, 'k_mg', 0.5, 'mg', 0.15, 'ik_iter', 20, ...                % penalty within mg rad of a joint limit
-    'T', [0.65 0.8 0.95], 'ph', deg2rad([-90 -45]), ...        % s, rad: return times and hand angles tried
+    'T', [0.65 0.8 0.95], 'ph', deg2rad([-90 -75 -60 -45 -30]), ...        % s, rad: return times and hand angles tried
     'x', [0.35 0.75], 'dx', 0.05, 'edge', 0.05, ...             % m, hit points: base-frame x range, spacing, clear of the table edge
     't_min', 0.05, 't_re', 0.15, 't_fix', 0.52, 'c_switch', 0.15, 'c_max', 1.05, 'c_drop', 1.5, 'sig_p', 0.05, 'land', 0.75, ...   % land: share of the table length
-    'reach_y', [0 0.70], 'lean_max', 0.05, 'lean_far', 0.05, 'lean_w', 5);   % m, ball lines beside the base (left +; the table's middle is at 0.54) returned without a lean: flown from 0.03 to 0.71, while 0.80 and beyond never came back; largest lean, m (0.10 left 1 to 6 cm to tipping), a line this much farther is let go; its speed, rad/s
+    'reach_y', [0.15 0.70; 0.40 0.62], 'reach_v', [5 7.5], ...  % m, ball lines beside the base (left +) returned without a shift, for slow and fast balls; m/s, along the table before the bounce (arm reach map 2026-12-28)
+    'lean_max', 0.20, 'lean_far', 0.20, 'lean_w', 9, ...        % m, largest shift over the wide stance (0.10 over the normal one left 1 to 6 cm to tipping), a line this much farther is let go; its speed, rad/s
+    'long', 0.06, ...                                         % m, and as much further to the front and back: without it the body shift left 7 cm of balance
+    'wide', 0.16, 'st_ok', 0.03, 'st_again', 0.06, 'st_T', 2.0, 'spin', p.ball.spin_on, ...
+    'back_max', 0.20, 'back_v', [5.6 6.4], ...                % m, body shift away from the table for fast balls; m/s, none below, full above (offline 17 instead of 11 of 22 balls above 6 m/s)
+    'fore_max', 0.12, 'fore_v', [4.7 5.4], ...                % m, body shift toward the table for slow balls; m/s, full below, none above; 0.20 left 45 to 87 mm of balance ahead with the arm stretched and the robot fell (measured about 0.15 s after the launch: 0.4 m/s of drag)
+    'step_max', 0.42, 'step_lean', 0.15, 'step_far', 0.08, 'step_v', [1.0 0.5], 'step_a', [3.0 1.0], 'step_t0', 9, 'step_hold', 0.25, 'sig_step', 0.03);   % side steps (returnSide), off with step_t0 9; trotting there: at 4 to 5 m/s the body still moved at the hit, 3 to 5 of 10 returned; m longest, m a line this much farther is let go, m/s and m/s^2 to the ball and back to the middle (back at 0.9 m/s the feet landed unevenly and the next ball tipped the robot), s to start and to stand still again before the hit (moving at 0.3 to 0.6 m/s the paddle was 3 to 13 cm off), s stay after the hit, m estimate this good   % m, feet this much further out at the table; stance reached, step again beyond; s, longest stepping
+% one quick side step to a ball past the body shift: two swings of 0.2 s (returnSide). Off: 2 instead of 6 of 10 balls at +-0.75 m (docs/design/table-tennis-spin.md); on needs step_t0 0.05, step_max 0.20, step_lean 0.18
+P.quick = struct('on', false, 'period', 0.4, 'gait', P.trot); P.quick.gait.period = 0.4; P.quick.gait.duty = 0.5;
 dd = Simulink.data.dictionary.open('interfaces.sldd');
 P.tpl.gait = Simulink.Bus.createMATLABStruct('GaitScheduleBus', [], [1 1], dd);
 P.tpl.fh = Simulink.Bus.createMATLABStruct('FootholdPlanBus', [], [1 1], dd);

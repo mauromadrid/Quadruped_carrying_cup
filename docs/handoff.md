@@ -30,9 +30,11 @@ Order: nominal mission first, then table tennis. RL training runs at night. The 
 | Table tennis | Level 1 (keeping the ball up, standing): 57 hits in 30 s, `keepUpRun(32)`. Level 2 (launcher, standing), 28 December: `returnRun(10, 'Seed', s, 'StateSource', 'EKF')`, seeds 1 to 20 200 of 200, 20 in a row on seed 21, foot slip at most 11 mm. Aimed returns `'Zone', 1` or `2`: 20 of 20 in the asked half; balls up to 0.5 m to the side `'Side', 0.5`: 59 of 80 over seeds 1 to 8 without steps (59 of 64 within reach, 0 of 16 beyond 0.80 m to the left of the base). `offlineRally` tests planner settings in seconds |
 | RL residual | Only the interface: `models/rl/rl_policy.slx` is a placeholder. No training model, reward or trained policy |
 
-**Missing for the full mission:** the fun task, and the fault cases (MIS-04 new scan after a poor map, MIS-05 slow down when the cup is at risk). An empty hand is noticed from the arm torques (`heldCup`) and picks up again, up to three times; without a cup the robot folds the arm and stays standing. It climbs at the crawl; the trot climb with the cup has not been tried in the mission.
+**Missing for the full mission:** the fault cases (MIS-04 new scan after a poor map, MIS-05 slow down when the cup is at risk). An empty hand is noticed from the arm torques (`heldCup`) and picks up again, up to three times; without a cup the robot folds the arm and stays standing. It climbs at the crawl; the trot climb with the cup has not been tried in the mission.
 
-**Missing for table tennis:** its place in the mission (paddle pick-up, where the cup waits), keep-up while walking, steps toward balls more than 0.25 m to the left.
+**Table tennis in the mission, 29 December:** `missionRun(seed, 'StateSource', 'EKF')` goes on after the descent: cup back on its pedestal, paddle from its stand, turn to the table, 10 balls (175 s). Seeds 0 and 3 pass, 10 of 10 balls, predicted ball position at most 25 and 18 mm off. Wide, fast and spinning balls, two seeds: 7 and 7 of 10. Design and results: `docs/design/table-tennis-mission.md`, `docs/design/table-tennis-spin.md`.
+
+**Missing for table tennis:** keep-up while walking, steps toward balls out of reach (a quick side step was tried and is off), fast balls less than 20 cm from the robot's middle.
 
 ## Running and testing
 

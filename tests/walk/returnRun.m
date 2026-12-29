@@ -14,7 +14,12 @@ arguments
     opts.StateSource (1,:) char {mustBeMember(opts.StateSource, {'GT', 'EKF'})} = 'GT'
     opts.Zone (1,1) double = 0
     opts.Side (1,1) double = 0.10
+    opts.From (1,1) double = 0            % m, nozzle +- to the side: angled balls
+    opts.Spin (1,3) double = [0 0 0]      % rad/s, spin +- about x y z of the play frame
+    opts.Speed (1,2) double = [4 6]       % m/s
     opts.Dt (1,1) double = 2.0
+    opts.T0 (1,1) double = 2.5            % s, first ball
+    opts.EstErr (1,4) double = [0 0 0 0]  % [x y z yaw] m, rad: the EKF starts this far off (corrected by tableFix)
     opts.Save (1,1) logical = true
     opts.Name (1,:) char = ''
     opts.Rebuild (1,:) char {mustBeMember(opts.Rebuild, {'auto', 'force', 'off'})} = 'auto'
@@ -25,8 +30,11 @@ cfg.plant = 'SIM'; cfg.controller = opts.Controller; cfg.planning = 'REAL';
 cfg.perception = 'REAL'; cfg.mission = 'STUB'; cfg.stateSource = opts.StateSource;
 cfg.seed = opts.Seed; cfg.noise = opts.Seed > 0;
 cfg.paddleHeld = true;
-cfg.launch.n = nBalls; cfg.launch.side = opts.Side; cfg.launch.dt = opts.Dt;
+cfg.launch.n = nBalls; cfg.launch.side = opts.Side; cfg.launch.from = opts.From; cfg.launch.speed = opts.Speed; cfg.launch.dt = opts.Dt; cfg.launch.t0 = opts.T0; cfg.estErr = opts.EstErr; cfg.launch.spin = opts.Spin;
 cfg.stopTime = cfg.launch.t0 + nBalls * cfg.launch.dt;
+fr = defaultParams().table.frame;                    % the robot stands in the table's play frame, with the seed's start offset
+s0 = makeScenario(cfg).start_pose(:); Rf = playFrame(struct('frame', fr));
+cfg.scenario.start_pose = [fr(1:2)' + Rf(1:2, 1:2) * s0(1:2); s0(3); fr(3) + s0(4)];
 if ~strcmp(opts.Rebuild, 'off')
     mdls = {['control_' opts.Controller], 'planning', 'perception'};
     if strcmp(opts.StateSource, 'EKF'), mdls{end + 1} = 'estimation'; end
@@ -41,7 +49,7 @@ end
 m = stubData('MissionCmdBus');
 m.mode = MissionMode.TABLE_TENNIS;
 m.gait = GaitType.STAND;
-m.goal_pose = [0; 0; 0.55; 0];
+m.goal_pose = [fr(1); fr(2); 0.55; fr(3)];
 m.speed_scale = 1;
 m.ee_task = EeTask.STRIKE;
 m.grasp_target = ObjectId.PADDLE;
@@ -69,6 +77,7 @@ d = fileparts(which([mdl '.slx']));
 f = [dir(fullfile(d, '*Params.m')); dir(fullfile(d, '*Init.m'))];
 txt = '';
 for k = 1:numel(f), txt = [txt, fileread(fullfile(f(k).folder, f(k).name))]; end %#ok<AGROW>
+txt = [txt, fileread(which('defaultParams'))];      % shared values (table, ball) are built in too
 file = fullfile(projectRoot(), 'work', ['paramsStamp_' mdl '.mat']);
 if ~force && isfile(file)
     s = load(file, 'txt');

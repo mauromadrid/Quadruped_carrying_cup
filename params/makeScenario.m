@@ -40,6 +40,8 @@ if isfield(cfg, 'launch') && cfg.launch.n > 0       % launcher schedule (FUN-02)
     scn.launch_t(1:n) = cfg.launch.t0 + cfg.launch.dt * (0:n - 1);
     scn.launch_speed(1:n) = cfg.launch.speed(1) + diff(cfg.launch.speed) * rand(r, 1, n);
     scn.launch_aim(:, 1:n) = [cfg.launch.side; cfg.launch.height] .* (2 * rand(r, 2, n) - 1);
+    if isfield(cfg.launch, 'from'), scn.launch_side(1:n) = cfg.launch.from * (2 * rand(r, 1, n) - 1); end   % drawn last: the earlier draws stay as they were
+    if isfield(cfg.launch, 'spin'), scn.launch_spin(:, 1:n) = cfg.launch.spin(:) .* (2 * rand(r, 3, n) - 1); end   % rad/s, +- about x y z of the play frame
 end
 if isfield(cfg, 'scenario')
     f = fieldnames(cfg.scenario);

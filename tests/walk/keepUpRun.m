@@ -63,6 +63,7 @@ d = fileparts(which([mdl '.slx']));
 f = [dir(fullfile(d, '*Params.m')); dir(fullfile(d, '*Init.m'))];
 txt = '';
 for k = 1:numel(f), txt = [txt, fileread(fullfile(f(k).folder, f(k).name))]; end %#ok<AGROW>
+txt = [txt, fileread(which('defaultParams'))];      % shared values (table, ball) are built in too
 stampFile = fullfile(projectRoot(), 'work', ['paramsStamp_' mdl '.mat']);
 stale = true;
 if isfile(stampFile)

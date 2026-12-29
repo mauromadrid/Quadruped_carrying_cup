@@ -31,6 +31,7 @@ sig = {
     'stairs',      'StairModelBus',    'TS_MAP',  'stairs',     1
     'objects',     'ObjectPosesBus',   'TS_MAP',  'objects',    1
     'ball',        'BallStateBus',     'TS_BALL', 'ball',       1
+    'table_fix',   'TableFixBus',      'TS_MAP',  'table_fix',  1
     'mission',     'MissionCmdBus',    'TS_PLAN', 'mission',    1
     'gait',        'GaitScheduleBus',  'TS_PLAN', 'gait',       1
     'footholds',   'FootholdPlanBus',  'TS_PLAN', 'footholds',  1
@@ -58,11 +59,11 @@ S.slots = [
         {'sensors', 'lidar_f', 'lidar_r', 'stereo', 'ball_det', 'wrist_depth', 'gt'}, {
         'STUB', 'model', 'b2z1_plant_stub'
         'SIM',  'model', 'b2z1_plant'}, 'agent 1 (Plant)')
-    slot('StateSource', {'sensors', 'stereo', 'gt'}, {'est', 'cup_est'}, {
+    slot('StateSource', {'sensors', 'stereo', 'gt', 'table_fix'}, {'est', 'cup_est'}, {
         'GT',  'gt',    ''
         'EKF', 'model', 'estimation'}, 'agent 1 (Plant/Estimation)')
     slot('Perception', {'lidar_f', 'lidar_r', 'stereo', 'ball_det', 'wrist_depth', 'est', 'mission', 'faults'}, ...
-        {'map', 'stairs', 'objects', 'ball'}, {
+        {'map', 'stairs', 'objects', 'ball', 'table_fix'}, {
         'STUB', 'model', 'perception_stub'
         'REAL', 'model', 'perception'}, 'agent 2 (Perception)')
     slot('Mission', {'est', 'cup_est', 'map', 'stairs', 'objects', 'ball', 'diag'}, {'mission'}, {
@@ -84,7 +85,7 @@ S.slots = [
 
 % Models whose ports are a subset of their slot's ports. The EKF must not
 % see ground truth, so estimation.slx has no gt input (contract rule 4).
-S.portOverride = struct('estimation', struct('in', {{'sensors', 'stereo'}}, ...
+S.portOverride = struct('estimation', struct('in', {{'sensors', 'stereo', 'table_fix'}}, ...
     'out', {{'est', 'cup_est'}}));
 
 % Where each referenced model lives (relative to the repo root).
