@@ -19,6 +19,7 @@ fclose(f);
 N = 48;                                      % robots, as in cupsim.py
 c = coder.config('dll'); c.TargetLang = 'C'; c.GenerateReport = false; c.EnableOpenMP = false;
 out = fullfile(projectRoot(), 'work', 'cuparm');
+if ~isfolder(out), mkdir(out); end
 codegen('-config', c, 'cupArmBatch', '-args', {0, 0, 0, 0, zeros(68, N), zeros(52, N), coder.Constant(P)}, '-d', out, '-o', fullfile(out, 'cuparm'));
 copyfile(fullfile(out, 'cuparm.dll'), fullfile(d, 'cuparm.dll'));
 end
