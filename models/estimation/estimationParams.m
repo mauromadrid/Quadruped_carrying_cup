@@ -15,6 +15,8 @@ E.gyro_nd = N.gyro_nd;                       % rad/s/sqrt(Hz)
 E.acc_rw = N.acc_rw;                         % m/s^2/sqrt(s)
 E.gyro_rw = N.gyro_rw;                       % rad/s/sqrt(s)
 E.foot_rw_stance = 0.003;                    % m/sqrt(s), foot random walk in contact (micro-slip)
+E.foot_rw_light = 0.02;                      % m/sqrt(s), more for a foot without load, falling to 0 at E.f_full: a learned leg slid
+E.f_full = 150;                              % N   3 cm under 60 to 130 N, taken for 5 deg of yaw (mission with controller L)
 E.foot_rw_swing = 10;                        % m/sqrt(s), foot random walk in swing (forgotten)
 % leg kinematics measurement
 E.enc = max(N.enc, 1e-4);                    % rad, encoder angle sigma (floor keeps R > 0 without noise)

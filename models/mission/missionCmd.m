@@ -12,6 +12,7 @@ function m = missionCmd(mode, nSwitch, P, carry, stop)
 %   DESCEND: crawl backward (still facing up the stairs) to P.goal_bottom.
 %   FAILED: emergency stop only with stop (controller unhealthy); else, no cup
 %   to be had, the robot folds the arm and stays standing where it is.
+%   P.learned: with gait LEARNED from CLIMB to DESCEND, controller L's policy walks.
 %   carry: the cup is in the hand (from CLIMB on): CARRY_CUP also once DONE.
 %#codegen
 if nargin < 4, carry = 0; end
@@ -49,6 +50,9 @@ elseif mode == MissionMode.STAND && carry > 0.5
     m.goal_pose = P.goal_top;
 elseif mode == MissionMode.DONE && carry > 0.5
     m.goal_pose = P.goal_bottom;
+end
+if P.learned > 0.5 && carry > 0.5 && (mode == MissionMode.CLIMB || mode == MissionMode.STAND || mode == MissionMode.DESCEND)
+    m.gait = GaitType.LEARNED;                         % the stairs with controller L
 end
 m.weight_set = TaskWeightSet.DEFAULT;
 if mode == MissionMode.SCAN

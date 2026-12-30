@@ -10,7 +10,7 @@ function ddPath = defineInterfaces()
 %   Changing a bus: log it in docs/reference/decisions.md and bump
 %   IFACE_VERSION (minor = field appended at the end, major = rename/remove).
 
-IFACE_VERSION = '1.5';   % 1.5: MissionCmdBus.aim_point (returns to any point on the table); 1.4: TableFixBus, Perception -> StateSource (place at the table from the lidar); 1.3: ScenarioBus.launch_side, launch_spin, GroundTruthBus.w_ball, BallStateBus.w (harder balls, spin); 1.2: TS_CTRL 1 kHz -> 500 Hz for NFR-05 (decision 2026-12-12); 1.1: Mission no longer reads ScenarioBus (decision 2026-12-10)
+IFACE_VERSION = '1.6';   % 1.6: GaitType.LEARNED (controller L's policy moves the legs, planning follows the body); 1.5: MissionCmdBus.aim_point (returns to any point on the table); 1.4: TableFixBus, Perception -> StateSource (place at the table from the lidar); 1.3: ScenarioBus.launch_side, launch_spin, GroundTruthBus.w_ball, BallStateBus.w (harder balls, spin); 1.2: TS_CTRL 1 kHz -> 500 Hz for NFR-05 (decision 2026-12-12); 1.1: Mission no longer reads ScenarioBus (decision 2026-12-10)
 
 here = fileparts(mfilename('fullpath'));
 ddPath = fullfile(here, 'interfaces.sldd');
@@ -96,7 +96,7 @@ E = {
     'MissionMode',     {'IDLE','STAND','SCAN','WALK','APPROACH_PEDESTAL','PICK_CUP', ...
                         'CLIMB','DESCEND','PLACE','PICK_PADDLE','TABLE_TENNIS', ...
                         'RECOVER','DONE','FAILED'}, 'Top-level task (Mission)'
-    'GaitType',        {'STAND','TROT','CRAWL','STEP_ADJUST'}, 'Gait'
+    'GaitType',        {'STAND','TROT','CRAWL','STEP_ADJUST','LEARNED'}, 'Gait'
     'TaskWeightSet',   {'DEFAULT','CUP_PRIORITY','STRIKE','SCAN','GRASP'}, 'WBC weight preset'
     'EeTask',          {'OFF','POSTURE','GRASP','CARRY_CUP','STRIKE','SCAN_LOOK'}, 'Arm task'
     'ObjectId',        {'NONE','CUP','PADDLE','PEDESTAL'}, 'Tracked/held object'

@@ -2,7 +2,7 @@
 
 Updated 30 December 2026. It describes the committed code on branch `g2-walk-scan`, commit `68e5d3f` (29 December); work that is not committed is marked. Read this first, then `CLAUDE.md` (rules), then only the documents your topic needs. Every design change, with its numbers and what was rejected, is a row in `docs/reference/decisions.md`.
 
-**In one paragraph:** the full mission works on estimated state: scan, pick up the cup, up the stairs, backward down again, cup back on its pedestal, paddle, ten table tennis balls. Learned legs for the stairs (reinforcement learning in MuJoCo) are in progress and are **not in the project folder or in git**: `docs/design/rl-stairs.md`.
+**In one paragraph:** the full mission works on estimated state: scan, pick up the cup, up the stairs, backward down again, cup back on its pedestal, paddle, ten table tennis balls. Learned legs for the stairs (reinforcement learning in MuJoCo) are selectable as controller L, climb at 0.4 m/s and passed single test flights; the full mission has not been flown with them yet: `docs/design/rl-stairs.md`.
 
 | For | Read |
 |---|---|
@@ -42,7 +42,7 @@ Next: finish the learned legs, then the fault cases (MIS-04, MIS-05), chart cove
 | Mission (Stateflow) | `STAND -> SCAN -> APPROACH_PEDESTAL -> PICK_CUP -> CLIMB -> AT_TOP -> DESCEND -> RETURN_CUP -> PLACE -> PICK_PADDLE -> TO_TABLE -> PLAY -> DONE`, `missionRun(seed, 'StateSource', 'EKF')`, 175 s. **Up to the end of the descent** (27 December, about 90 s): seeds 0 to 20 all pass, spill margin 0.38 to 0.53, every stair Must met; seeds 21 to 24, never tuned on, pass too. **With table tennis** (29 December): seeds 0 and 3 pass with 10 of 10 balls; the committed version was flown once more, seed 3, 10 of 10 |
 | Empty hand | Noticed from the arm torques (`heldCup`); the robot picks up again, up to three times. Without a cup it folds the arm and stays standing |
 | Table tennis | Level 1 (keeping the ball up, standing): 57 hits in 30 s, `keepUpRun(32)`. Level 2 (launcher, standing), 28 December: `returnRun(10, 'Seed', s, 'StateSource', 'EKF')`, seeds 1 to 20 200 of 200, 20 in a row on seed 21, foot slip at most 11 mm. Aimed returns `'Zone', 1` or `2`: 20 of 20 in the asked half; balls up to 0.5 m to the side `'Side', 0.5`: 59 of 80 over seeds 1 to 8 without steps (59 of 64 within reach, 0 of 16 beyond 0.80 m to the left of the base). `offlineRally` tests planner settings in seconds |
-| Learned legs on the stairs | In progress, not committed: `docs/design/rl-stairs.md` |
+| Learned legs on the stairs | Controller L, `missionRun(seed, 'StateSource', 'EKF', 'Controller', 'L')`. MuJoCo: 48 of 48 up at 0.4 m/s and down at 0.3 m/s with the cup. Simscape: climb, way down and hand-over to W in single flights, water at most 3.6 mm. Full mission not flown yet. `docs/design/rl-stairs.md` |
 | RL residual (cup correction) | Only the interface: `models/rl/rl_policy.slx` is a placeholder. Not started. The learning work went to the stairs instead (30 December); whether the cup correction is still wanted is open |
 
 **Missing for the full mission:** the fault cases (MIS-04 new scan after a poor map, MIS-05 slow down when the cup is at risk) and the chart's coverage (MIS-06). It has been flown with table tennis on few seeds only. It climbs at the crawl; the trot climb with the cup has not been tried in the mission.
@@ -57,7 +57,7 @@ Next: finish the learned legs, then the fault cases (MIS-04, MIS-05), chart cove
 
 **Save simulation time (Mauro, 30 December).** Do not fly the whole mission to test one part of it.
 
-1. Leg networks: judge them in MuJoCo (96 robots in about 25 s) and take only good ones to Simscape. MuJoCo has no water, moving arm, state estimator or change of controller, so it cannot show faults there.
+1. Leg networks: judge them in MuJoCo, with the cup (`tools/rl/cupsim.py`, 48 robots in about a minute, moving arm and water), and fly only a finished change once in Simscape. MuJoCo has no controller W and replays recorded errors of the state filter, so it cannot show faults of the hand-over or the filter.
 2. Simscape: fly only the part that changed (`stairCupRun`, `downSet`, `returnRun`, `walkRun`). One climb takes about 9 minutes.
 3. The full mission: once, at the end, before asking for the commit.
 
@@ -100,8 +100,7 @@ Settings that look odd but have a reason:
 
 ## Open problems
 
-- **Mission at the top:** the change from CLIMB to AT_TOP waits for all four feet (`onFeet`). In a flight with the learned legs one foot stayed just off the ground and the mission waited forever. The condition is changed in the uncommitted copy of that work, not flown yet. The committed chart still has it.
-- **State estimate:** a lightly loaded foot that slides is taken for a turn of the robot (8 cm jump, one spill with the learned legs). A fix, lightly loaded feet count less, exists in the same copy, not committed.
+- **Cup numbers from before 30 December 2026** were flown with a poor estimate of the water's swing (cup accelerometer in the plant, `docs/reference/decisions.md`). With the fix a climb of W went from 7.6 to 3.6 mm of water rise. The mission has not been flown again since; its spill margins above should only have become better.
 - Climb seed 1 with a 200 N push misses a stair Must in 2 of 4 flights. In one of them (start shift k4, run `pushup_EKF_f1_R_t420_200N_s1_k4`) the front right knee still reaches its limit for 74 ms while the leg carries weight.
 - 300 N on the climb (2 of 4 fell) and 400 N on the descent (most fell), last flown on 24 December.
 - The trot at friction 0.3 is unreliable.

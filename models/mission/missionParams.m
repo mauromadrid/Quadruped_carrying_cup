@@ -28,6 +28,10 @@ P.grip_closed = p.cup.grip_closed;               % rad, gripper closed on the cu
 P.lift_ok = 0.30;                                % m, hand this far above the grip point: lifted and nearly at the carry position (graspPlan phase 5)
 P.v_still = 0.03;                                % m/s, and at rest: handed over at 0.16 m/s, the carry path stopped the hand in 20 ms (spill margin 0.13, arm torque jump 31 %)
 % putting the cup back (placePlan)
+P.learned = 0;                                   % 1: up and down the stairs with controller L's policy (set by makeSimInput)
+P.goal_tol_learned = 0.30;                       % m, that policy stops 15 to 25 cm past the goal
+P.v_learned = 0.05;                              % m/s, and stands still before the next task
+P.start_at_top = 0;                              % 1: short test, starts on the top landing with the cup in the hand (cfg.missionStart 'TOP')
 P.place_cup = 1;                                 % 1: after the descent back to the pedestal and put the cup down; 0: DONE at the bottom with it
 P.no_climb = 0;                                  % 1: test course, from the pick-up straight to putting it back
 P.game = 1;                                      % 1: then the paddle and table tennis; 0: DONE with the cup put back

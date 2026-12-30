@@ -33,6 +33,15 @@ if ~stairs.detected && nnz(standing) >= 2
     s.z0 = s.z0 + (sum(zs(standing)) / nnz(standing) - s.z0) * min(dt / P.tau_z0, 1);
 end
 
+if mission.gait == GaitType.LEARNED
+    % controller L's policy moves the legs: the plan stands, and its body reference comes along
+    % with the body (P.follow behind it), so that controller W can take over anywhere
+    d = est.p_WB(1:2) - s.p_ref(1:2); nd = norm(d);
+    if nd > P.follow(1), s.p_ref(1:2) = s.p_ref(1:2) + (1 - P.follow(1) / nd) * d(:); end
+    ey = atan2(sin(yawMeas - s.yaw), cos(yawMeas - s.yaw));
+    s.yaw = s.yaw + ey - min(max(ey, -P.follow(2)), P.follow(2));
+end
+
 % --- gait selection ----------------------------------------------------------
 want = 0;
 if mission.gait == GaitType.TROT

@@ -10,13 +10,14 @@ arguments
     goalX (1,1) double
     stopTime (1,1) double
     opts.Mission (1,:) char = 'STUB'
+    opts.MissionStart (1,:) char {mustBeMember(opts.MissionStart, {'STAND', 'TOP'})} = 'STAND'   % TOP: starts on the top landing with the cup
     opts.Perception (1,:) char = 'STUB'
     opts.Env (1,:) char = 'FLAT'
     opts.Rebuild (1,:) char {mustBeMember(opts.Rebuild, {'auto', 'force', 'off'})} = 'auto'
     opts.ModelParams (1,:) cell = {}       % extra top-model parameters, name/value pairs
     opts.Start (1,:) double = []           % [x y z yaw] start pose (z = ground under it), default from the scenario
     opts.GoalYaw (1,1) double = 0          % rad, goal heading (mission stub)
-    opts.Controller (1,:) char {mustBeMember(opts.Controller, {'D', 'W'})} = 'D'
+    opts.Controller (1,:) char {mustBeMember(opts.Controller, {'D', 'W', 'L'})} = 'D'
     opts.StateSource (1,:) char {mustBeMember(opts.StateSource, {'GT', 'EKF'})} = 'GT'
     opts.NoiseSeed (1,1) double = -1      % >= 0: sensor noise on with this seed
     opts.Seed (1,1) double = 0             % 1..20: randomised scenario (set R, makeScenario) with sensor noise
@@ -33,7 +34,7 @@ end
 ensurePlant();                     % the first flight of a fresh clone builds the plant
 cfg = defaultCfg();
 cfg.plant = 'SIM'; cfg.controller = opts.Controller; cfg.planning = 'REAL'; cfg.mission = opts.Mission;
-cfg.stopTime = stopTime;
+cfg.stopTime = stopTime; cfg.missionStart = opts.MissionStart;
 cfg.perception = opts.Perception; cfg.env = opts.Env;
 cfg.stateSource = opts.StateSource;
 cfg.cupHeld = opts.CupHeld;
@@ -84,6 +85,7 @@ if strcmp(opts.Mission, 'STUB')
     m = stubData('MissionCmdBus');
     m.mode = MissionMode.WALK;
     m.gait = GaitType.(gait);
+    if strcmp(opts.Controller, 'L'), m.gait = GaitType.LEARNED; end
     m.goal_pose = [goalX; 0; 0.55; opts.GoalYaw];
     m.speed_scale = 1;
     if opts.CupHeld && opts.Carry, m.ee_task = EeTask.CARRY_CUP; end
@@ -127,6 +129,11 @@ f = [dir(fullfile(d, '*Params.m')); dir(fullfile(d, '*Init.m'))];
 txt = '';
 for k = 1:numel(f), txt = [txt, fileread(fullfile(f(k).folder, f(k).name))]; end %#ok<AGROW>
 txt = [txt, fileread(which('defaultParams'))];      % shared values (table, ball) are built in too
+if strcmp(mdl, 'control_L')                         % the learned weights as well
+    for w = dir(fullfile(projectRoot(), 'models', 'rl', '*.mat'))'
+        b = double(fileread(fullfile(w.folder, w.name))); txt = [txt, sprintf('%s %d %.0f', w.name, w.bytes, b * (1:numel(b))')]; %#ok<AGROW>
+    end
+end
 stampFile = fullfile(projectRoot(), 'work', ['paramsStamp_' mdl '.mat']);
 stale = true;
 if isfile(stampFile)

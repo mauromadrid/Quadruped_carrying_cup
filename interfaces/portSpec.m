@@ -76,17 +76,22 @@ S.slots = [
     slot('RLResidual', {'ee_ref_nom', 'cup_est', 'gait', 'est', 'mission'}, {'ee_ref'}, {
         'OFF',    'pass',  ''
         'POLICY', 'model', 'rl_policy'}, 'agent 5 (RL)')
-    slot('Control', {'est', 'cup_est', 'mission', 'gait', 'footholds', 'body_ref', 'ee_ref', 'posture_ref'}, ...
+    slot('Control', {'est', 'cup_est', 'mission', 'gait', 'footholds', 'body_ref', 'ee_ref', 'posture_ref', 'stairs'}, ...
         {'cmd', 'diag'}, {
         'STUB', 'model', 'control_stub'
         'D',    'model', 'control_D'
-        'W',    'model', 'control_W'}, 'agent 4 (Control)')
+        'W',    'model', 'control_W'
+        'L',    'model', 'control_L'}, 'agent 4 (Control)')
     ];
 
 % Models whose ports are a subset of their slot's ports. The EKF must not
 % see ground truth, so estimation.slx has no gt input (contract rule 4).
 S.portOverride = struct('estimation', struct('in', {{'sensors', 'stereo', 'table_fix'}}, ...
     'out', {{'est', 'cup_est'}}));
+% Only the learned legs (control_L) take the perceived stairs; D and W get them through the planner.
+for m = {'control_D', 'control_W'}
+    S.portOverride.(m{1}) = struct('in', {{'est', 'cup_est', 'mission', 'gait', 'footholds', 'body_ref', 'ee_ref', 'posture_ref'}}, 'out', {{'cmd', 'diag'}});
+end
 
 % Where each referenced model lives (relative to the repo root).
 S.modelDir = struct( ...
@@ -98,11 +103,11 @@ S.modelDir = struct( ...
     'planning_stub',    'models/stubs',  'planning',    'models/planning', ...
     'rl_policy',        'models/rl', ...
     'control_stub',     'models/stubs',  'control_D',   'models/control', ...
-    'control_W',        'models/control');
+    'control_W',        'models/control',  'control_L',   'models/control');
 
 % Models that must never see ground truth (contract rule 4). StateSource GT
 % is inline in the top model, so estimation is controller side as well.
 S.noGroundTruth = {'estimation', 'perception', 'perception_stub', 'mission', ...
     'mission_stub', 'planning', 'planning_stub', 'rl_policy', 'control_stub', ...
-    'control_D', 'control_W'};
+    'control_D', 'control_W', 'control_L'};
 end

@@ -5,9 +5,9 @@ function s = plantSensors(t, q, qd, tau_motor, imu, fc, cup, P)
 %   random walk, encoder and foot-force noise, seeded by P.noise_seed.
 %   imu = [Q_WI(4); a_W(3); w_W(3)] of imu_link, fc = foot contact forces
 %   [3x4] flattened, FR FL RR RL, cup = [Q;p;v;w;a] of the cup frame (the cup
-%   IMU sits on the gripper at the cup frame).
+%   IMU sits on the gripper at the cup frame; its accelerometer gives the mean over each sample).
 %#codegen
-persistent n
+persistent n vc
 s = P.sensor0;
 s.t = t;
 s.valid = true;
@@ -22,7 +22,12 @@ s.foot_force = sqrt(sum(F .^ 2, 1))';
 s.gripper_q = -q(19);
 s.holding = P.cup.held;
 Rc = quatToR(cup(1:4));
-s.cup_imu_acc = Rc' * (cup(14:16) - [0; 0; -P.g]);
+% mean acceleration over the sample, as a real accelerometer with its anti-alias filter gives:
+% single values every 2 ms aliased the jolts of the hand and hid the water's swing from cupStep
+if isempty(vc), vc = cup(8:10) - P.dt_ctrl * cup(14:16); end
+aC = (cup(8:10) - vc) / P.dt_ctrl;
+vc = cup(8:10);
+s.cup_imu_acc = Rc' * (aC - [0; 0; -P.g]);
 s.cup_imu_gyro = Rc' * cup(11:13);
 if P.noise_on
     if isempty(n)

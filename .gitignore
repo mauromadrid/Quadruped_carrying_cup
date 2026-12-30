@@ -25,3 +25,8 @@ Thumbs.db
 
 # Robot descriptions fetched by tools/plant/fetchUnitreeDescriptions (BSD-3, unitree_ros)
 third_party/
+
+# Learned stair climbing: compiled cup library (buildCupArm) and Python caches
+tools/rl/cup/*.dll
+tools/rl/runs/*.npz
+__pycache__/
