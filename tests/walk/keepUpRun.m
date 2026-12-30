@@ -43,6 +43,7 @@ m.speed_scale = 1;
 m.ee_task = EeTask.STRIKE;
 m.grasp_target = ObjectId.PADDLE;
 m.strike_enable = true;
+m.target_zone = int32(-1);         % keep-up, not returns
 load_system('mission_stub');
 in = in.setVariable('S_mission', m, 'Workspace', 'mission_stub');
 o = sim(in);
@@ -62,6 +63,7 @@ d = fileparts(which([mdl '.slx']));
 f = [dir(fullfile(d, '*Params.m')); dir(fullfile(d, '*Init.m'))];
 txt = '';
 for k = 1:numel(f), txt = [txt, fileread(fullfile(f(k).folder, f(k).name))]; end %#ok<AGROW>
+txt = [txt, fileread(which('defaultParams'))];      % shared values (table, ball) are built in too
 stampFile = fullfile(projectRoot(), 'work', ['paramsStamp_' mdl '.mat']);
 stale = true;
 if isfile(stampFile)

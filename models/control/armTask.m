@@ -29,7 +29,8 @@ if ee.task == EeTask.GRASP && any(ee.p(:) ~= 0)   % a zero pose: the plan has no
     if ~sa.active
         sa.q = qa;
         sa.t0 = t;
-        sa.qik = A.grasp_seed;               % IK starts in the elbow-up branch that reaches the pedestal
+        sa.qik = A.grasp_seed(:);            % IK starts in the elbow-up branch that reaches the pedestal
+        if ee.t_hit >= 2, sa.qik = qa; end   % letting go of the cup (placePlan): from where the arm is, not over the cup
         sa.qd = zeros(6, 1);
         sa.active = true;
     end
@@ -91,6 +92,7 @@ if ee.task ~= EeTask.STRIKE
     end
     sa.active = false;
     sa.ref.init = false;
+    sa.sw.init = false;
     return
 end
 if ~sa.active
@@ -106,6 +108,21 @@ if ~sa.active
     sa.ref.init = true;
     sa.active = true;
 end
+sa.back = true;                              % after the game: fold slowly from here
+if ee.w_task(4) == 0                         % the hand may turn: swing in joint space (returns)
+    [sa.sw, q, qd, qdd] = swingRef(sa.sw, t + A.swing.t_lead, P.dt, ee, est, qa, A);
+    sa.q = q; sa.qd = qd;
+    cmd.q_des(13:18) = q;
+    cmd.qd_des(13:18) = qd;
+    cmd.kp(13:18) = A.swing.kp;
+    cmd.kd(13:18) = A.swing.kd;
+    cmd.tau_ff(13:18) = armGravity(qa, RB' * [0; 0; -9.81], A.pay_mass, A.pay_com) ...
+        + (armMass(qa, A.pay_mass, A.pay_com) + diag(A.rotor)) * qdd ...
+        + armCoriolis(qa, qd, A.pay_mass, A.pay_com) ...
+        + A.swing.b_visc .* qd + A.tau_coul .* tanh(qd / 0.05);
+    return
+end
+sa.sw.init = false;
 [sa.ref, c, vc, ~, Rw] = paddleRef(sa.ref, t, P.dt, ee, est, A);
 % TCP target in base_link
 pD = RB' * (c - Rw * A.offset(:) - est.p_WB(:));

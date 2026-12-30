@@ -88,6 +88,8 @@ P.cup.moi = P.cup.mass * [(3 * P.cup.R^2 + p.cup.height^2) / 12 * [1 1], P.cup.R
 % (plantBallDetect.m, TS_BALL).
 P.ball = p.ball;
 P.paddle = p.paddle;
+P.table = p.table;
+P.ready = struct('xy', 0.15, 'yaw', deg2rad(10), 'v', 0.05, 't', 3.0);   % launcherReady: robot at the table (mission)
 P.stereo = p.sensors.stereo;
 P.dt_ctrl = 0.002;                                 % TS_CTRL
 % Proprioceptive sensor noise (sensorNoise.m); on and seed are per run (RT)
@@ -107,6 +109,8 @@ P.cup.grip_height = p.cup.grip_height;
 P.cup.grip_tol = p.cup.grip_tol;
 P.cup.grip_ang = p.cup.grip_ang;
 P.cup.grip_closed = p.cup.grip_closed;
+P.pad_stand = p.paddle.stand; P.pad_tol = p.paddle.grip_tol;     % paddle on its stand (plantPaddleObject)
+P.cup.grip_open = p.cup.grip_open; P.cup.place_drop = p.cup.place_drop; P.cup.place_in = p.cup.place_in; P.cup.place_ang = p.cup.place_ang;
 P.cup.w_acc = 2 * pi * 30;                         % rad/s, low-pass on the hand acceleration in the cup's inertial force
 P.wrist = p.sensors.wrist;
 P.dt_cam = 0.03;                                   % TS_CAM

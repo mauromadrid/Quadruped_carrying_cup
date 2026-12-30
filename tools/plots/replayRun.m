@@ -13,6 +13,8 @@ function out = replayRun(which, opts)
 %   truth), the points of the last second of both lidars (front orange, rear
 %   blue) and the stairs the robot detected (red); what the body stereo camera
 %   sees from its own pose; the cup's spill margin. In a pick-up run, also the
+%   table tennis run the table, the ball with its trail and the paddle (no
+%   lidar points), and the ball's height instead of the spill margin. In a pick-up run, also the
 %   pedestal, with the cup standing on it until the hand grasps it. Raw lidar frames are not
 %   logged (size), so the points are computed again from the logged robot
 %   state with the plant's own lidar model (plantLidarFrames), without the
@@ -61,6 +63,7 @@ env = info.cfg.env;
 P = plantParams(env);
 sc = run.scenario;
 P.env = envGeometry(env, P.env_n_max, double(sc.riser_dh(1, :))', double(sc.tread_dd(1, :))');
+P.tab = [isfield(sc, 'launch_count') && double(sc.launch_count(1)) > 0, double(sc.start_pose(1, 3)) + p.table.h];     % table of the fun task (plantLidarFrames)
 S.P = P; S.p = p; S.E = P.env;
 S.rb = b2z1Tree('floating');
 S.rb.DataFormat = 'column';
@@ -79,12 +82,20 @@ S.trace = axes(pan([0.655 0 0.345 0.41]), 'Position', [0.1 0.22 0.86 0.68]);
 S.title = annotation(S.fig, 'textbox', [0.01 0.94 0.63 0.05], 'String', '', 'EdgeColor', 'none', 'FontSize', 13, 'FontWeight', 'bold');
 % the body camera looks 40 deg up and sees only sky away from the ball game:
 % then the panel shows the robot from the side instead
-S.side = ~(isfield(info.cfg, 'ballDrop') && isfinite(info.cfg.ballDrop));
-camTitle = 'Body camera (pitched 40 deg up, for the ball game)';
+S.tennis = isfield(info.cfg, 'launch') && info.cfg.launch.n > 0;
+S.tPlay = -inf;                              % the game starts (mission: after the stairs, run.mission.mode)
+mission = S.tennis && isfield(info.cfg, 'cupPick') && info.cfg.cupPick;
+if mission
+    ip = find(double(run.mission.mode(:)) == 10, 1);     % TABLE_TENNIS
+    S.tPlay = inf; if ~isempty(ip), S.tPlay = double(run.mission.t(ip)); end
+end
+S.side = mission || ~(S.tennis || (isfield(info.cfg, 'ballDrop') && isfinite(info.cfg.ballDrop)));
+camTitle = sprintf('Body camera (pitched %.0f deg up, for the ball game)', rad2deg(p.sensors.stereo.pitch_up));
 if S.side, camTitle = 'Side view'; end
 annotation(S.fig, 'textbox', [0.655 0.925 0.345 0.05], 'String', camTitle, 'EdgeColor', 'none', 'FontSize', 12, 'FontWeight', 'bold');
-annotation(S.fig, 'textbox', [0.01 0.005 0.63 0.05], 'EdgeColor', 'none', 'FontSize', 11, 'String', ...
-    'Lidar points of the last second: front lidar orange, rear lidar blue. Stairs the robot detected: red lines. Stairs: ground truth.');
+txt = 'Lidar points of the last second: front lidar orange, rear lidar blue. Stairs the robot detected: red lines. Stairs: ground truth.';
+if S.tennis, txt = 'Ball drawn at twice its size, with its path of the last 0.4 s.'; end
+annotation(S.fig, 'textbox', [0.01 0.005 0.63 0.05], 'EdgeColor', 'none', 'FontSize', 11, 'String', txt);
 for ax = [S.main S.cam]
     hold(ax, 'on'); axis(ax, 'equal'); axis(ax, 'off'); ax.Clipping = 'off';
     camproj(ax, 'perspective'); ax.CameraUpVector = [0 0 1];
@@ -99,6 +110,32 @@ if S.pick                                    % pedestal of the pick-up (CUP-08),
     for ax = [S.main S.cam]
         patch('Parent', ax, 'Vertices', v, 'Faces', [1 2 3 4; 5 6 7 8; 1 2 6 5; 2 3 7 6; 3 4 8 7; 4 1 5 8], ...
             'FaceColor', [0.72 0.62 0.50], 'EdgeColor', [0.45 0.40 0.35], 'FaceLighting', 'flat');
+    end
+end
+S.hold = isfield(info.cfg, 'paddleHeld') && info.cfg.paddleHeld;
+if S.tennis || S.hold
+    [X, Y, Z] = sphere(16); S.ballXYZ = {X * 2 * p.ball.r, Y * 2 * p.ball.r, Z * 2 * p.ball.r};
+    for ax = [S.main S.cam]
+        if S.tennis
+            G = p.table; z0 = double(sc.start_pose(1, 3)) + G.h; w0 = ax;
+            if ~mission && abs(double(sc.start_pose(1, 4))) < pi / 2, G.frame = [0 0 0]; end     % older runs: table ahead of the start
+            [Rf, ff] = playFrame(G); S.Rf = Rf; S.ff = ff;
+            ax = hgtransform('Parent', w0, 'Matrix', [Rf ff; 0 0 0 1]);
+            box3(ax, [G.x0 + G.len / 2, G.y0, z0 - 0.015], [G.len, G.width, 0.03], [0.10 0.35 0.30]);
+            box3(ax, [G.x0 + G.len / 2, G.y0, z0 + G.net / 2], [0.01, G.width, G.net], [0.95 0.95 0.95]);
+            for lx = [0.15, G.len - 0.15], for ly = [-0.6 0.6]
+                box3(ax, [G.x0 + lx, G.y0 + ly, (z0 - 0.03) / 2], [0.05 0.05 z0 - 0.03], [0.35 0.35 0.35]);
+            end, end
+            nz = [G.x0; G.y0; z0] + p.launcher.p(:);
+            box3(ax, nz' + [0.12 0 0], [0.2 0.1 0.1], [0.25 0.25 0.28]);
+            ax = w0;
+            if mission                             % the paddle's stand
+                sp = p.paddle.stand; box3(ax, [sp(1:2), (sp(3) - 0.05) / 2], [0.12 0.12 sp(3) - 0.05], [0.72 0.62 0.50]);
+            end
+        end
+        S.ball(ax == [S.main S.cam]) = surf(ax, X, Y, Z, 'FaceColor', [1 0.55 0], 'EdgeColor', 'none');
+        S.trail(ax == [S.main S.cam]) = plot3(ax, NaN, NaN, NaN, 'Color', [1 0.55 0], 'LineWidth', 1.8);
+        S.pad(ax == [S.main S.cam]) = patch('Parent', ax, 'XData', NaN, 'YData', NaN, 'ZData', NaN, 'FaceColor', [0.75 0.1 0.1], 'EdgeColor', [0.3 0 0]);
     end
 end
 S.cup = gobjects(1, 2); S.pts = gobjects(1, 2);
@@ -125,6 +162,10 @@ if S.hasCup && any(abs(m(ok)) > 0)
     plot(S.trace, tg(ok), m(ok), 'Color', [0.1 0.45 0.85], 'LineWidth', 1.6);
     yline(S.trace, 0, 'Color', [0.8 0.1 0.1], 'Label', 'spills', 'LabelHorizontalAlignment', 'left');
     ylim(S.trace, [-0.1 1.05]); title(S.trace, 'Spill margin (1 calm, 0 spills)', 'FontWeight', 'normal');
+elseif S.tennis
+    plot(S.trace, tg, double(run.gt.p_ball(:, 3)), 'Color', [1 0.55 0], 'LineWidth', 1.4);
+    r = metrics.ballReturns(run, 'CheckFall', false);
+    title(S.trace, sprintf('Ball height (m): %d of %d returned', nnz(r.returned), r.n), 'FontWeight', 'normal');
 else
     title(S.trace, 'No cup in this run', 'FontWeight', 'normal');
 end
@@ -150,7 +191,7 @@ if S.side
 end
 % lidar points of the last second, coloured per lidar
 W = []; id = [];
-for fr = max(1, round(t * 10) - 9):round(t * 10)
+for fr = max(1, round(t * 10) - 9):round(t * 10) * (~S.tennis || t < S.tPlay)
     kf = find(tg >= fr / 10, 1); if isempty(kf), continue, end
     s = stateAt(g, kf);
     [lf, lr] = plantLidarFrames(struct('state', s), fr, S.P);
@@ -165,8 +206,21 @@ if ~isempty(W)
     W = W(far, :); id = id(far);
 end
 for j = 1:2
-    if isempty(W), set(S.pts(j), 'XData', NaN, 'YData', NaN, 'ZData', NaN); continue, end
+    if isempty(W), set(S.pts(j), 'XData', NaN, 'YData', NaN, 'ZData', NaN, 'CData', [0 0 0]); continue, end    % with the old colours the old points stayed
     set(S.pts(j), 'XData', W(:, 1), 'YData', W(:, 2), 'ZData', W(:, 3) + 0.004, 'CData', S.col(id, :));
+end
+if isfield(S, 'ball')
+    pb = double(g.p_ball(k, :)); fly = double(g.ball_event(k)) > 0;
+    tr = double(g.p_ball(max(1, find(tg >= t - 0.4, 1)):k, :));
+    j0 = find(vecnorm(diff(tr), 2, 2) > 0.3, 1, 'last'); if ~isempty(j0), tr = tr(j0 + 1:end, :); end   % a new ball: no line to it
+    Rt = quatToR(double(g.state.q_tcp(k, :))'); a = linspace(0, 2 * pi, 30); pt = st.p_tcp;
+    if S.pick && double(g.state.held_object(k)) ~= 2, Rt = eye(3); pt = S.p.paddle.stand(1:3)'; end    % on its stand until picked up (ObjectId.PADDLE)
+    c = pt + Rt * S.p.paddle.offset(:) + S.p.paddle.radius * (Rt(:, 1) * cos(a) + Rt(:, 2) * sin(a));
+    for j = 1:2
+        set(S.ball(j), 'XData', S.ballXYZ{1} + pb(1), 'YData', S.ballXYZ{2} + pb(2), 'ZData', S.ballXYZ{3} + pb(3), 'Visible', onOff(fly));
+        set(S.trail(j), 'XData', tr(:, 1), 'YData', tr(:, 2), 'ZData', tr(:, 3), 'Visible', onOff(fly));
+        set(S.pad(j), 'XData', c(1, :), 'YData', c(2, :), 'ZData', c(3, :));
+    end
 end
 % stairs the robot detected
 delete(findobj(S.main, 'Tag', 'detected'));
@@ -193,6 +247,11 @@ a = S.main;
 a.CameraTarget = st.p_WB' + [0 0 0.1];
 a.CameraPosition = st.p_WB' + [-3.6 * cos(yaw) + 3.0 * sin(yaw), -3.6 * sin(yaw) - 3.0 * cos(yaw), 1.9];
 a.CameraViewAngle = 30;
+if S.tennis && t >= S.tPlay                % the whole table, from behind the robot's right shoulder
+    a.CameraTarget = (S.ff + S.Rf * [1.3; 0.35; 0.75])';
+    a.CameraPosition = (S.ff + S.Rf * [-2.6; -3.2; 2.3])';
+    a.CameraViewAngle = 38;
+end
 b = S.cam;
 if S.side
     % side view: from the robot's right, square to its heading, 2 m high

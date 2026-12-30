@@ -66,7 +66,7 @@ switch g.phase
             g.p1 = g.p1 + [0; 0; K.lift];
         end
     case 4
-        held = est.held_object == ObjectId.CUP;
+        held = est.held_object == ObjectId.CUP || ~K.check;     % the paddle is too light to weigh
         if el >= dur(5) + K.t_check && ~held && g.tries < K.n_try - 1
             g.tries = g.tries + 1;
             g.phase = 0; g.t0 = t; g.p0 = g.p1; g.q0 = g.q1; g.t_closed = 0;

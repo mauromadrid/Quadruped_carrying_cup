@@ -21,6 +21,52 @@ classdef tCupPick < matlab.unittest.TestCase
             tc.verifyEqual(pc, g.state.p_tcp, 'moves with the hand');
         end
 
+        function lettingGoStandsOrDropsTheCup(tc)
+            P = plantParams(); P.pick = true; P.ped = [0.55 -0.5 0.69 0.2]; top = 0.69 + P.cup.grip_height;
+            on = [0.56; -0.47; top + 0.004]; q0 = [1; 0; 0; 0]; tilt = [cos(0.06); sin(0.06); 0; 0];
+            cases = {on, q0, 0, 'stands'; on + [0; 0; 0.02], q0, 1, 'too high'; on + [0; 0; -0.02], q0, 1, 'too deep'
+                     on + [0.12; 0; 0], q0, 1, 'over the edge'; on, tilt, 1, 'tilted'};
+            for i = 1:size(cases, 1)
+                g.state = struct('p_tcp', cases{i, 1}, 'q_tcp', cases{i, 2}, 'gripper_q', 0.2);
+                [lat, ~, ~, rest] = plantCupObject(true, g, P);
+                tc.verifyTrue(lat, 'still closed');
+                g.state.gripper_q = 0.35;
+                [lat, pc, ~, rest] = plantCupObject(lat, g, P, rest);
+                tc.verifyFalse(lat); tc.verifyEqual(rest(5), cases{i, 3}, cases{i, 4});
+                if i == 1, tc.verifyEqual(pc, [on(1:2); top], 'AbsTol', 1e-12); end
+                g.state.p_tcp = pc; g.state.q_tcp = q0; g.state.gripper_q = 0;
+                tc.verifyEqual(plantCupObject(false, g, P, rest), cases{i, 3} == 0, 'a standing cup can be gripped again');
+            end
+        end
+
+        function paddleLatchesOnItsStandOnly(tc)
+            P = plantParams(); P.pick = true;
+            h = P.pad_stand(1:3)';
+            g.state = struct('p_tcp', h + [0.02; 0; 0], 'q_tcp', [1; 0; 0; 0], 'gripper_q', 0.8);
+            tc.verifyFalse(plantPaddleObject(false, g, P), 'gripper open');
+            g.state.gripper_q = 0;
+            tc.verifyTrue(plantPaddleObject(false, g, P));
+            g.state.p_tcp = h + [0.04; 0; 0];
+            tc.verifyFalse(plantPaddleObject(false, g, P), 'beside the handle');
+            tc.verifyTrue(plantPaddleObject(true, g, P), 'stays in the hand');
+            P.pick = false; g.state.p_tcp = h;
+            tc.verifyFalse(plantPaddleObject(false, g, P), 'runs without a pick-up');
+        end
+
+        function launcherStartsWhenTheRobotStandsAtTheTable(tc)
+            P = plantParams(); f = P.table.frame; y = f(3) - 2 * pi + 0.05;       % heading once more round: the same
+            g.state = struct('held_object', ObjectId.PADDLE, 'p_WB', [f(1) + 0.03; f(2); 0.55], 'v_WB', zeros(3, 1), ...
+                'q_WB', [cos(y / 2); 0; 0; sin(y / 2)]);
+            [go, t0] = launcherReady(1e9, 0, 10, g, P); tc.verifyEqual(go, 10, 'standing there since 0 s');
+            g.state.v_WB(1) = 0.2; [go, t0] = launcherReady(1e9, 0, 10, g, P);
+            tc.verifyEqual([go t0], [1e9 10], 'still moving');
+            g.state.v_WB(1) = 0; tc.verifyEqual(launcherReady(1e9, t0, 12, g, P), 1e9, 'not long enough');
+            tc.verifyEqual(launcherReady(1e9, t0, 13.1, g, P), 13.1);
+            tc.verifyEqual(launcherReady(13.1, t0, 20, g, P), 13.1, 'starts once');
+            h = g; h.state.held_object = ObjectId.NONE; tc.verifyEqual(launcherReady(1e9, 0, 10, h, P), 1e9, 'no paddle');
+            h = g; h.state.q_WB = [1; 0; 0; 0]; tc.verifyEqual(launcherReady(1e9, 0, 10, h, P), 1e9, 'back to the table');
+        end
+
         function weightActsOnlyOnceLatched(tc)
             P = plantParams(); P.pick = true;
             cup = [1; 0; 0; 0; zeros(9, 1); 0; 0; 0];

@@ -32,7 +32,7 @@ end
 if strcmp(cfg.stateSource, 'EKF')
     % the estimator's world frame is the start pose, as on the robot
     in = in.setBlockParameter([model '/StateSource/EKF'], 'ParameterArgumentValues', struct('RT', 'EST_RT'));
-    in = in.setVariable('EST_RT', struct('pose0', scn.start_pose(:)'), 'Workspace', model);
+    in = in.setVariable('EST_RT', struct('pose0', scn.start_pose(:)' + cfg.estErr), 'Workspace', model);
 end
 in = in.setModelParameter('StopTime', num2str(cfg.stopTime));
 end

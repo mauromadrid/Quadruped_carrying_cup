@@ -18,6 +18,7 @@ cfg = defaultCfg(); cfg.env = env; cfg.seed = opts.Seed;
 if ~isempty(opts.Start), cfg.scenario.start_pose = opts.Start(:); end
 scn = makeScenario(cfg);
 P.env = envGeometry(env, P.env_n_max, scn.riser_dh(:), scn.tread_dd(:));
+P.tab = [0, p.table.h];             % no table (plantLidarFrames)
 yaw0 = scn.start_pose(4);
 Pp = perceptionParams();
 dd = Simulink.data.dictionary.open('interfaces.sldd');

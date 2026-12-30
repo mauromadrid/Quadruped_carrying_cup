@@ -54,6 +54,19 @@ c = cos(RT.start_yaw); s = sin(RT.start_yaw);
 home = [c -s 0; s c 0; 0 0 1] * (A.tcp_home(:) + A.offset(:)) + [0; 0; p.robot.base_height_stand - 0.004];
 RT.ball_t0 = min(fun.ball_t0, 1e9);
 RT.ball_p0 = RT.start_xyz + home' + [0.02 -0.01 0.45];
+% Launcher and table (FUN-02): the table stands only when balls are scheduled
+RT.tab = [double(scn.launch_count > 0), RT.start_xyz(3) + p.table.h];      % [on, height of the top W]
+[Rf, f0] = playFrame(p.table);
+RT.launch_p = repmat(f0 + Rf * ([p.table.x0; p.table.y0; RT.tab(2)] + p.launcher.p(:)), 1, numel(scn.launch_t));
+RT.launch_wait = double(pick);                      % mission: the schedule starts when the robot stands at the table (launcherReady)
+RT.launch_t = 1e9 * ones(1, numel(scn.launch_t));
+RT.launch_v = zeros(3, numel(scn.launch_t));
+RT.launch_w = Rf * scn.launch_spin;
+for k = 1:double(scn.launch_count)
+    RT.launch_t(k) = scn.launch_t(k);
+    RT.launch_p(:, k) = RT.launch_p(:, k) + Rf * [0; scn.launch_side(k); 0];
+    RT.launch_v(:, k) = Rf * launchBall(scn.launch_speed(k), scn.launch_aim(:, k), p, scn.launch_side(k), scn.launch_spin(:, k));
+end
 RT.scn_key = scenarioKey(scn);
 RT.stop_on_fall = double(stopOnFall);
 RT.slope = p.env.slope(scn.env);

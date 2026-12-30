@@ -1,6 +1,6 @@
 # Requirements and success metrics (v1.0, agreed 2026-12-10)
 
-Status: **agreed v1.0** (2026-12-10). Changes go through `reference/decisions.md`.
+Status: **agreed v1.0** (2026-12-10), levels unchanged except SCN-01 (2026-12-12). Changes go through `reference/decisions.md`. Notes on the present state added 2026-12-30; results are in `README.md` and `docs/handoff.md`.
 Owner after agreement: Test & verification agent (authors these in Requirements Toolbox, links each to a Simulink Test case and to the model blocks that implement it).
 
 ## 0. How to read this
@@ -55,12 +55,12 @@ Water: first-mode equivalent pendulum (cylindrical tank). For this geometry the 
 | STR-02 | Descends the main stairs | Success rate, descend ENV-S17, set R | >= 90 % | 100 % | MC |
 | STR-03 | Climbs and descends the hard stairs | Success rate, ENV-S20, set R | >= 70 % | >= 90 % | MC |
 | STR-04 | Safe footholds | Distance from foot contact centre to tread nosing / to riser | >= 4 cm / >= 2 cm | >= 6 / 3 cm | SIM (Test Assessment) |
-| STR-05 | Clean swings | Swing-foot collisions with a riser or nosing per flight | <= 2 | 0 | SIM, MC |
+| STR-05 | Clean swings | Swing-foot collisions with a riser or nosing per flight (not measured yet: the plant's counter is a constant) | <= 2 | 0 | SIM, MC |
 | STR-06 | No slipping | Foot slip during stance; friction-cone use (tangential / mu*normal) | < 2 cm; <= 1.0 | < 1 cm; <= 0.8 | SIM, MC |
 | STR-07 | Actuator margins | Peak joint torque / effort limit; joint velocity / limit; joint position limit hits | <= 95 %, <= 100 %, 0 | <= 80 %, <= 80 %, 0 | SIM, MC |
 | STR-08 | Body attitude | Base roll; base pitch minus stair slope | <= 10 deg; <= 15 deg | <= 5; <= 8 deg | SIM |
 | STR-09 | Pace | Mean time per riser (ascend / descend) | <= 4 s | <= 2 s | SIM |
-| STR-10 | Arm stays clear | Arm or gripper contact with stairs | 0 | 0 | SIM |
+| STR-10 | Arm stays clear | Arm or gripper contact with stairs (not measured yet: the plant's flag is a constant) | 0 | 0 | SIM |
 
 ## 4. Task 3: holding a cup of water on the stairs
 
@@ -98,7 +98,7 @@ Scoped version: return balls from a launcher with a short punch stroke. Ball phy
 
 | ID | Requirement | Metric | Must | Should | Method |
 |---|---|---|---|---|---|
-| MIS-01 | Full mission runs end to end with no manual input: scan, approach, (pick cup), climb with cup, fun task, descend | Success rate on ENV-MISSION, set R | >= 80 % | >= 95 % | MC |
+| MIS-01 | Full mission runs end to end with no manual input: scan, approach, (pick cup), climb with cup, fun task, descend (as built since 2026-12-28 the fun task comes after the descent: the table does not fit on the top landing; proposed in the decision log) | Success rate on ENV-MISSION, set R | >= 80 % | >= 95 % | MC |
 | MIS-02 | Mission time | Simulated time for the full mission | <= 5 min | <= 3 min | SIM |
 | MIS-03 | Smooth mode switches | At every transition: jump in commanded joint torque; base velocity transient | <= 20 % of effort limit; no fall | <= 10 % | SIM |
 | MIS-04 | Fault handling: poor map | Injected map-confidence drop before a flight leads to re-scan, not to climbing blind | handled | handled | SIM (fault injection) |
@@ -141,7 +141,7 @@ External reference point: arXiv 2605.31343 (B2 + Z1, 17 cm stairs with the arm m
 | DEL-02 | Video 3 to 5 min (hard cap 6), intro, Simulink demo, Gen AI demo; `#GlobalStudentChallenge2026` in the title | yes | INSP |
 | DEL-03 | AI usage record: every component in the repo maps to the agent / tool that built it (from the action-log hook) | 100 % of components | ANA |
 | DEL-04 | Documented AI loops with measured effect, at least: RL reward iterations (reward version -> metric change), controller tuning iterations, bug found by the Reviewer agent | >= 3 loops with before/after metrics | INSP |
-| DEL-05 | Submitted before 5 March 2027, with a buffer | submission by 26 Feb 2027 | INSP |
+| DEL-05 | Submitted before 5 March 2027, with a buffer | submission by 26 Feb 2027 (target since 2026-12-26: 22 Jan 2027) | INSP |
 | DEL-06 | CAD licences credited (unitree_ros, BSD-3) | yes | INSP |
 
 ## 10. Mapping to the scoring
@@ -159,7 +159,7 @@ External reference point: arXiv 2605.31343 (B2 + Z1, 17 cm stairs with the arm m
 
 1. ~~Cup pickup~~ **Decided 2026-12-06:** the robot picks the cup up from a pedestal with the wrist camera (CUP-08, Must for the final mission). CUP-01..07 still start with the cup welded so they are independent of grasping.
 2. **Strictness:** 20 seeds per test, Must >= 90 % on the main stairs, >= 70 % on the hard stairs. Too strict or too loose?
-3. **Decided 2026-12-07:** scan radius 5 m.
+3. ~~Scan radius 5 m~~ **Changed 2026-12-12:** 4 m (SCN-01).
 4. **Decided 2026-12-07:** EKF with sensor noise is required for the final reported numbers (NFR-03).
 5. **Decided 2026-12-07:** 6-riser flights (easy to change later).
 6. **Decided 2026-12-10:** fun task = scoped table tennis (section 5), door opening as fallback.

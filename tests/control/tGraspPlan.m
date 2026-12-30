@@ -86,6 +86,22 @@ classdef tGraspPlan < matlab.unittest.TestCase
             end
         end
 
+        function placingStartsFromWhereTheArmIs(tc)
+            % letting go of the cup: the first commands stay at the arm's joints, not at the IK seed
+            P = controlWParams(); A = P.arm; enums = stubData('RobotStateBus'); %#ok<NASGU>
+            est = Simulink.Bus.createMATLABStruct('RobotStateBus', [], [1 1], Simulink.data.dictionary.open('interfaces.sldd'));
+            est.p_WB = [0; 0; 0.55]; est.q_WB = [1; 0; 0; 0]; est.gripper_q = 0;
+            est.q(13:18) = planningParams().cup.q_home; q0 = est.q(13:18);
+            [p0, R0] = armFk(q0, A.tcp);
+            cmd = stubData('ActuatorCmdBus'); cup = stubData('CupStateBus'); fh = stubData('FootholdPlanBus');
+            ee = stubData('EeRefBus'); ee.task = EeTask.GRASP; ee.q = rotm2quat(R0)'; ee.p = est.p_WB + p0; ee.t_hit = 2;
+            sa = armTaskInit();
+            for k = 0:100
+                [cmd, sa] = armTask(sa, k * P.dt, cmd, est, ee, P, fh, cup);
+                tc.verifyLessThan(max(abs(cmd.q_des(13:18) - q0)), 0.005);
+            end
+        end
+
         function withoutACupTheArmFoldsSlowly(tc)
             % the pick-up is given up: from the look pose to the folded arm at 1 rad/s, and then on it
             P = controlWParams(); fold = [0; 0.1; -0.1; 0; 0; 0];

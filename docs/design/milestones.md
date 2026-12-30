@@ -1,5 +1,15 @@
 # Milestone plan (v1.0, agreed 2026-12-10)
 
+> **State on 30 December 2026.** The gate dates below are the plan of 10 December. Mauro moved them forward on 26 December: walking frozen 3 January, nominal mission 10 January, fun task and feature freeze 15 January, final runs 19 January, **submission 22 January 2027**. Current state and next steps: `docs/handoff.md`.
+>
+> | Gate | State |
+> |---|---|
+> | G0 to G3 | Built; reports in `docs/gates`. Controller D never got down the stairs without a fall |
+> | G4 | Table tennis stays, no fallback needed (FUN-07): 200 of 200 standing returns. Cup carried on the flat and on the stairs. The reduced RL model for the cup was not started |
+> | G5 | Cup and main stairs (S17) with W pass on 20 seeds, pick-up and full chain work. Not shown: the hard stairs S20 on set R (STR-03) |
+> | G6 | EKF in the loop, mission chain done. Open: MIS-04, MIS-05, MIS-06, RL (now on the stairs, `docs/design/rl-stairs.md`) |
+> | G7, G8 | Open. README draft exists |
+
 Status: **agreed v1.0** (2026-12-10). Changes go through `reference/decisions.md`.
 Owner: Orchestrator (agent 0). Gate evidence produced by Test & verification (agent 7), reviewed by the Reviewer (agent 8) and Mauro.
 Builds on: requirements v1.0 (`design/requirements-and-metrics.md`), interface contracts v1.0 (`design/interface-contracts.md`), agent roster v2 (`design/agent-roster.md`), control architecture (`design/control-architecture-options.md`).

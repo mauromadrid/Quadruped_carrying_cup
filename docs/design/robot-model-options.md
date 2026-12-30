@@ -1,5 +1,7 @@
 # Robot model: candidates and proposal (draft for discussion, 2026-12-06)
 
+> **Status, 30 December 2026: decided and built (B2 + Z1), kept as the reasoning.** As built: 80.3 kg with the lidars, not the 60 kg of the data sheet; arm mount at [0.05 0 0.088] m in `base_link`; two L2 lidars tilted 25 deg down, front and rear; stereo camera on the front of the lidar tower (28 deg up, 127 x 80 deg) for the ball; depth camera on the wrist for the cup. Details in `docs/reference/decisions.md`, 2026-12-10 to 2026-12-27.
+
 ## 1. What the model has to satisfy
 
 | Need | Why |

@@ -1,6 +1,18 @@
-# Interface contracts (v1.0, agreed 2026-12-10)
+# Interface contracts (IFACE 1.5)
 
-Status: **agreed v1.0** (2026-12-10). Changes go through `reference/decisions.md` and bump `IFACE_VERSION`.
+Status: v1.0 agreed 2026-12-10; brought up to IFACE 1.5 (code of 29 December) on 2026-12-30. Changes go through `reference/decisions.md` and bump `IFACE_VERSION`. If this text and `interfaces/defineInterfaces.m` differ, the code is right.
+
+| IFACE | Date | Change |
+|---|---|---|
+| 1.0 | 2026-12-10 | First version |
+| 1.1 | 2026-12-10 | Mission no longer reads `ScenarioBus` |
+| 1.2 | 2026-12-12 | `TS_CTRL` 1 kHz to 500 Hz |
+| 1.3 | 2026-12-28 | `ScenarioBus.launch_side`, `launch_spin`; `GroundTruthBus.w_ball`; `BallStateBus.w` |
+| 1.4 | 2026-12-29 | New `TableFixBus`, Perception to StateSource |
+| 1.5 | 2026-12-29 | `MissionCmdBus.aim_point`, `target_zone` 3 |
+
+The learned stair controller will bring IFACE 1.6 (one new input of Control). It is not committed: `design/rl-stairs.md`.
+
 Owner: Orchestrator (agent 0). Compliance checked by the Reviewer (agent 8) and by an automated interface test (section 9).
 Builds on: requirements v1.0 (`design/requirements-and-metrics.md`), control architecture (`design/control-architecture-options.md`), robot and sensors (`design/robot-model-options.md`, `design/fun-task-options.md` section 4).
 
@@ -57,16 +69,17 @@ Joint signs and zero positions are the URDF's. NFR-02 checks they match between 
 |---|---|---|
 | `N_J` | 18 | Actuated joints (gripper excluded) |
 | `N_FEET` | 4 | |
-| `N_MPC` | 16 | MPC horizon steps |
-| `DT_MPC` | 0.03 s | Horizon = 0.48 s; tunable, bus size depends only on `N_MPC` |
+| `N_MPC` | 16 | MPC horizon steps on the buses; controller W uses the first 10 (`M.n`) |
+| `DT_MPC` | 0.03 s | 0.48 s on the buses, 0.30 s used by controller W; bus size depends only on `N_MPC` |
 | `MAP_N` | 200 | Map is 200 x 200 cells |
-| `MAP_RES` | 0.05 m | 10 x 10 m map, matches the 5 cm coverage cells of SCN-01 and the 5 m scan radius |
+| `MAP_RES` | 0.05 m | 10 x 10 m map, matches the 5 cm coverage cells of SCN-01 |
 | `LIDAR_NMAX` | 8192 | Points per lidar per frame (calibrate against L2 datasheet) |
 | `DEPTH_W x DEPTH_H` | 160 x 100 | Body stereo depth image (downsampled) |
 | `WRIST_W x WRIST_H` | 160 x 120 | Wrist depth image (downsampled) |
 | `N_STAIR_MAX` | 10 | Steps in the stair model (6 used, room for changes) |
 | `N_OBJ` | 3 | Tracked objects: cup, paddle, pedestal |
 | `RL_HIST` | 10 | RL observation history length |
+| `N_LAUNCH_MAX` | 32 | Balls in the launcher's schedule |
 
 | Sample time | Value | Who runs at it |
 |---|---|---|
@@ -89,7 +102,7 @@ Every rate is an integer multiple of 1 ms. Rate transitions use Rate Transition 
 | Body stereo depth, VIO | 50 ms | Depth noise growing with range squared; VIO drift |
 | Wrist depth | 50 ms | Depth noise, minimum range 7 cm |
 | Lidar | one frame (100 ms) + 20 ms | L2 range noise, 0.05 m blind zone |
-| Actuator command | 1 ms (one control step, models compute time) | none |
+| Actuator command | 1 ms (models compute time) | none |
 
 Every asynchronous sensor message carries `t` = capture time, so consumers can compensate latency.
 
@@ -109,7 +122,7 @@ b2z1_top.slx
 ├── RLResidual       (variant: Off | Policy)         agent 5
 ├── Control          (variant: D | W)                agent 4
 │     D: decoupled baseline
-│     W: SRBD MPC (100 Hz) + reference interpolator + whole-body QP (1 kHz)
+│     W: SRBD MPC (100 Hz) + reference interpolator + force QP (500 Hz)
 └── TestHarness inputs (scenario, faults, pushes)    agent 7
 ```
 
@@ -119,19 +132,20 @@ Benchmark controllers map to variants: **D** = Control D, RLResidual Off; **W** 
 
 | Bus | Producer | Rate | Consumers |
 |---|---|---|---|
-| `ActuatorCmdBus` | Control | 1 kHz | Plant |
-| `SensorBus` | Plant | 1 kHz | Estimation |
+| `ActuatorCmdBus` | Control | 500 Hz | Plant |
+| `SensorBus` | Plant | 500 Hz | Estimation |
 | `LidarFrameBus` (x2) | Plant | 10 Hz | Perception |
 | `StereoBus` | Plant | 33 Hz | Perception, Estimation (VIO part) |
 | `BallDetectionBus` | Plant | 100 Hz | Perception |
 | `WristDepthBus` | Plant | 33 Hz | Perception |
-| `GroundTruthBus` | Plant | 1 kHz | StateSource (GT variant only), logging / `+metrics` |
-| `RobotStateBus` | StateSource | 1 kHz | Perception, Mission, Planning, RLResidual, Control |
-| `CupStateBus` | StateSource | 1 kHz | Mission, Planning, RLResidual, Control |
+| `GroundTruthBus` | Plant | 500 Hz | StateSource (GT variant only), logging / `+metrics` |
+| `RobotStateBus` | StateSource | 500 Hz | Perception, Mission, Planning, RLResidual, Control |
+| `CupStateBus` | StateSource | 500 Hz | Mission, Planning, RLResidual, Control |
 | `ElevationMapBus` | Perception | 10 Hz | Planning, Mission (confidence) |
 | `StairModelBus` | Perception | 10 Hz | Planning, Mission |
 | `ObjectPosesBus` | Perception | 10 Hz | Planning, Mission |
 | `BallStateBus` | Perception | 100 Hz | Planning, Mission |
+| `TableFixBus` | Perception | 10 Hz | StateSource (EKF) |
 | `MissionCmdBus` | Mission | 50 Hz | Perception, Planning, RLResidual, Control |
 | `GaitScheduleBus` | Planning | 50 Hz | Control, RLResidual |
 | `FootholdPlanBus` | Planning | 50 Hz | Control (reference interpolator) |
@@ -139,9 +153,9 @@ Benchmark controllers map to variants: **D** = Control D, RLResidual Off; **W** 
 | `EeRefBus` (nominal) | Planning | 50 Hz | RLResidual |
 | `EeRefBus` (final) | RLResidual | 50 Hz | Control |
 | `PostureRefBus` | Planning | 50 Hz | Control |
-| `ControlDiagBus` | Control | 1 kHz | Mission (health), logging |
-| `ScenarioBus` | TestHarness | 1 kHz | Plant only (IFACE 1.1: Mission takes the nominal course from `params.mission`, never from the scenario) |
-| `FaultBus` | TestHarness | 1 kHz | Plant (push, sensor dropout), Perception (`map_conf_override` only) |
+| `ControlDiagBus` | Control | 500 Hz | Mission (health), logging |
+| `ScenarioBus` | TestHarness | 500 Hz | Plant only (IFACE 1.1: Mission takes the nominal course from `params.mission`, never from the scenario) |
+| `FaultBus` | TestHarness | 500 Hz | Plant (push, sensor dropout), Perception (`map_conf_override` only) |
 
 The RLResidual block always sits in the path; in the Off variant it is a pass-through, so Control always reads the final `EeRefBus` from one place.
 
@@ -149,7 +163,7 @@ The RLResidual block always sits in the path; in the Off variant it is a pass-th
 
 Notation: `[3x4]` = 3 rows, one column per foot. All buses also contain `t` (double, s) and `valid` (boolean); they are not repeated below.
 
-### 4.1 `ActuatorCmdBus` (Control -> Plant, 1 kHz)
+### 4.1 `ActuatorCmdBus` (Control -> Plant, 500 Hz)
 Unitree-style hybrid command. The plant computes, per joint, `tau = tau_ff + kp*(q_des - q) + kd*(qd_des - qd)`, then applies the motor model (torque-speed curve, saturation, armature, friction).
 
 | Element | Type, size | Unit | Description |
@@ -165,7 +179,7 @@ Unitree-style hybrid command. The plant computes, per joint, `tau = tau_ff + kp*
 
 The joint-level PD runs inside the plant, at the plant's rate, as on real Unitree motor drivers. NFR-02 and MIS-03 measure `tau_ff + PD` (the commanded total), not `tau_ff` alone.
 
-### 4.2 `SensorBus` (Plant -> Estimation, 1 kHz, noisy and delayed in set R)
+### 4.2 `SensorBus` (Plant -> Estimation, 500 Hz, noisy and delayed in set R)
 | Element | Type, size | Unit | Description |
 |---|---|---|---|
 | `imu_acc` | double [3] | m/s² | Specific force, IMU frame |
@@ -206,7 +220,7 @@ VIO is emulated (ground-truth motion + drift and noise model), not implemented a
 
 Sensor poses at capture time are not on these buses: Perception gets them from `RobotStateBus` at `t` (state buffer inside Perception).
 
-### 4.4 `RobotStateBus` (StateSource -> everyone, 1 kHz)
+### 4.4 `RobotStateBus` (StateSource -> everyone, 500 Hz)
 Same type for ground truth and EKF, so the variant swap changes nothing downstream. Kinematic quantities (feet, TCP) are computed once here from the URDF model.
 
 | Element | Type, size | Unit / frame | Description |
@@ -230,7 +244,7 @@ Same type for ground truth and EKF, so the variant swap changes nothing downstre
 | `com_W` | double [3] | m, W | Whole-robot CoM incl. held object |
 | `P_base_diag` | double [12] | | EKF covariance diagonal (pos, rpy, vel, gyro bias); zeros for GT |
 
-### 4.5 `CupStateBus` (StateSource -> Mission, Planning, RLResidual, Control, 1 kHz)
+### 4.5 `CupStateBus` (StateSource -> Mission, Planning, RLResidual, Control, 500 Hz)
 Controllers cannot read the slosh state from ground truth, so a slosh observer (equivalent-pendulum model driven by the cup IMU) estimates it. This is what MIS-05 and the RL observations use.
 
 | Element | Type, size | Unit | Description |
@@ -246,7 +260,7 @@ Controllers cannot read the slosh state from ground truth, so a slosh observer (
 
 In the GT variant these fields are filled from the true slosh state.
 
-### 4.6 `GroundTruthBus` (Plant -> GT variant, logging, 1 kHz)
+### 4.6 `GroundTruthBus` (Plant -> GT variant, logging, 500 Hz)
 Contains a full `RobotStateBus` (`state`) and a full true `CupStateBus` (`cup`), plus:
 
 | Element | Type, size | Unit | Description |
@@ -258,7 +272,7 @@ Contains a full `RobotStateBus` (`state`) and a full true `CupStateBus` (`cup`),
 | `swing_collision_count` | int32 | | Cumulative swing foot hits on riser/nosing (STR-05) |
 | `tau_applied` | double [18] | N·m | Torque after the motor model |
 | `terrain_h_feet` | double [4] | m | Terrain height below each foot |
-| `p_ball`, `v_ball` | double [3], [3] | m, m/s, W | True ball state |
+| `p_ball`, `v_ball`, `w_ball` | double [3] each | m, m/s, rad/s, W | True ball position, velocity, spin (`w_ball` since IFACE 1.3) |
 | `ball_event` | `BallEvent` | | Last event: launch, table bounce, paddle hit, net, out |
 | `p_obj`, `q_obj` | double [3x3], [4x3] | W | True object poses (cup, paddle, pedestal) |
 | `push_active` | boolean | | Disturbance being applied |
@@ -295,11 +309,20 @@ Contains a full `RobotStateBus` (`state`) and a full true `CupStateBus` (`cup`),
 | Element | Type, size | Unit | Description |
 |---|---|---|---|
 | `p`, `v` | double [3], [3] | m, m/s, W | Ball state at `t` (latency compensated) |
+| `w` | double [3] | rad/s, W | Estimated spin (IFACE 1.3), from the fit of the flight physics (`spinFit`) |
 | `P_diag` | double [6] | | Covariance diagonal |
 | `tracking` | boolean | | Track established |
 | `n_bounces` | int32 | | Table bounces since launch |
 
 Intercept prediction (strike time, point, ball velocity) is computed by the Planning strike planner from this bus, not by Perception, so FUN-05 is measured on the planner's prediction.
+
+`TableFixBus` (10 Hz, IFACE 1.4, Perception -> StateSource EKF). Correction of the estimated place at the table, from the table's outline in the lidar: `p -> Rz(yaw) (p - from) + to`.
+| Element | Type, size | Unit | Description |
+|---|---|---|---|
+| `id` | int32 | | Counts the corrections, 0 = none yet |
+| `yaw` | double | rad | Turn about z |
+| `from` | double [3] | m, W | Middle of the near table edge as seen with the estimated pose |
+| `to` | double [3] | m, W | Where it is |
 
 ### 4.8 `MissionCmdBus` (Mission -> Perception, Planning, RLResidual, Control, 50 Hz)
 | Element | Type, size | Unit | Description |
@@ -315,10 +338,11 @@ Intercept prediction (strike time, point, ball velocity) is computed by the Plan
 | `scan_request` | boolean | | Rising edge starts a scan |
 | `map_freeze` | boolean | | Keep the map fixed while climbing |
 | `strike_enable` | boolean | | Fun task |
-| `target_zone` | int32 | | 0 any, 1 left, 2 right (FUN-04) |
+| `target_zone` | int32 | | -1 keep-up, 0 any (middle), 1 left, 2 right, 3 `aim_point` (FUN-04) |
 | `blend_time` | double | s | Duration of the reference/weight blend after a switch (MIS-03) |
 | `switch_count` | int32 | | Increments on every mode or gait change, consumers start their blend on change |
 | `estop` | boolean | | Sets `damping_mode` |
+| `aim_point` | double [2] | m | `target_zone` 3: where returned balls shall land, behind the near table edge and left of its centre line (IFACE 1.5) |
 
 ### 4.9 Planning outputs
 `GaitScheduleBus` (50 Hz)
@@ -332,7 +356,7 @@ Intercept prediction (strike time, point, ball velocity) is computed by the Plan
 | `t_to_liftoff` | double [4] | s | 0 in swing |
 | `period` | double | s | Gait cycle time |
 
-`FootholdPlanBus` (50 Hz). Swing curves are sent as parameters; the reference interpolator in Control evaluates them at 1 kHz.
+`FootholdPlanBus` (50 Hz). Swing curves are sent as parameters; the reference interpolator in Control evaluates them at 500 Hz.
 | Element | Type, size | Unit | Description |
 |---|---|---|---|
 | `p_liftoff` | double [3x4] | m, W | |
@@ -376,7 +400,7 @@ Inputs: `RobotStateBus`, `CupStateBus`, `MissionCmdBus`, `GaitScheduleBus`, `Foo
 Internal to variant W, but logged because the benchmark and NFR-04 need it:
 `MpcOutBus` (100 Hz): `f_grf` double [3x4] N W (first step), `f_grf_horizon` double [3x4x16], `status` int32, `solve_time` double s, `iterations` int32.
 
-`ControlDiagBus` (1 kHz)
+`ControlDiagBus` (500 Hz)
 | Element | Type, size | Unit | Description |
 |---|---|---|---|
 | `qp_status` | int32 | | 0 ok, else solver code |
@@ -411,8 +435,8 @@ Mission's Stateflow sub-states (e.g. inside `TABLE_TENNIS`: wait, track, hit, re
 
 ## 7. Test harness inputs (agent 7)
 
-`ScenarioBus` (set once per run, held): `env` enum-like int32, `seed`, `mu`, stair perturbations, payload scale, start pose, pedestal pose, launcher schedule (times, speeds, aim offsets, up to 32 balls).
-`FaultBus` (1 kHz): `push_wrench` double [6] (CUP-09), `map_conf_override` double (< 0 = off) injected at the Perception output (MIS-04), `sensor_dropout` boolean [4] by `SensorId`.
+`ScenarioBus` (set once per run, held): `env` enum-like int32, `seed`, `mu`, stair perturbations `riser_dh` and `tread_dd`, `payload_scale`, `start_pose`, `pedestal_pose`, launcher schedule `launch_count`, `launch_t`, `launch_speed`, `launch_aim`, `launch_side` (nozzle to the side) and `launch_spin`, up to 32 balls.
+`FaultBus` (500 Hz): `push_wrench` double [6] (CUP-09), `map_conf_override` double (< 0 = off) injected at the Perception output (MIS-04), `sensor_dropout` boolean [4] by `SensorId`.
 
 These are the only fault injection points. No other subsystem may read the scenario's true stair geometry.
 
@@ -422,19 +446,20 @@ Each logged bus is a named signal in `logsout`, so every metric can be recompute
 
 | Log name | Bus | Logged rate |
 |---|---|---|
-| `gt` | `GroundTruthBus` | 1 kHz (decimate to 200 Hz for MC runs) |
+| `gt` | `GroundTruthBus` | 500 Hz |
 | `est` | `RobotStateBus` | 200 Hz |
 | `cup_est` | `CupStateBus` | 200 Hz |
-| `cmd` | `ActuatorCmdBus` | 1 kHz |
-| `diag` | `ControlDiagBus` | 1 kHz |
+| `cmd` | `ActuatorCmdBus` | 500 Hz |
+| `diag` | `ControlDiagBus` | 500 Hz |
 | `mpc` | `MpcOutBus` | 100 Hz |
 | `mission` | `MissionCmdBus` | 50 Hz |
 | `gait`, `footholds`, `ee_ref`, `body_ref`, `posture_ref` | Planning buses | 50 Hz |
 | `ball_det` | `BallDetectionBus` | 100 Hz |
 | `sensors` | `SensorBus` | 500 Hz |
-| `map` | `ElevationMapBus` | on `map_id` change and at scan end only (size) |
+| `map` | `ElevationMapBus` | planned on `map_id` change; not wired as a top-level log yet |
 | `stairs`, `objects` | Perception buses | 10 Hz |
 | `ball` | `BallStateBus` | 100 Hz |
+| `table_fix` | `TableFixBus` | 10 Hz |
 | `scenario` | `ScenarioBus` | once |
 
 Metric functions take a `run` struct built by `metrics.loadRun(simOut)` (fields = log names above, timeseries converted to arrays with a `t` vector) plus `params`, and return a struct with the value and the pass/fail per level. Mapping:
@@ -442,23 +467,24 @@ Metric functions take a `run` struct built by `metrics.loadRun(simOut)` (fields 
 | Requirement | Function | Reads |
 |---|---|---|
 | SCN-01/02 | `metrics.scanCoverage` | `map`, scenario terrain, `gt` |
-| SCN-04/05 | `metrics.mapAccuracy` | `map`, `stairs`, scenario |
-| SCN-06, STR-06 | `metrics.footSlip`, `metrics.frictionUse` | `gt.foot_slip`, `gt.f_contact`, `diag.friction_ratio` |
+| SCN-04, SCN-05 | `metrics.mapAccuracy`, `metrics.stairGeometry` | `map`, `stairs`, scenario |
+| SCN-03, SCN-06 | `metrics.scanStill` | `gt`, `mission` |
+| STR-06 | No metric function yet; foot slip in table tennis is in `metrics.ballReturns` | |
 | STR-01..03, CUP-01..03, MIS-01 | `metrics.runOutcome` (fall, spill, goal reached) | `gt`, `scenario` |
-| STR-04 | `metrics.footholdMargin` | `gt`, scenario stairs |
-| STR-05, STR-10 | `metrics.collisions` | `gt.swing_collision_count`, `gt.arm_contact` |
-| STR-07, MIS-03 | `metrics.actuatorMargins`, `metrics.switchTransients` | `gt.tau_applied`, `cmd`, `mission.switch_count` |
-| STR-08/09 | `metrics.bodyAttitude`, `metrics.pace` | `gt.state`, scenario |
-| CUP-04..07 | `metrics.spillMargin`, `metrics.waiterError`, `metrics.cupTracking`, `metrics.sloshEnergy` | `gt.cup`, `ee_ref` |
-| CUP-08 | `metrics.graspOutcome` | `gt`, `mission` |
-| FUN-01..05 | `metrics.ballOutcome`, `metrics.ballPrediction` | `gt.ball_event`, `gt.p_ball`, planner prediction in `ee_ref.t_hit`/`p` |
+| STR-04, 05, 07 to 10 | `metrics.stairRun` (STR-05 and STR-10 read plant signals that are constants so far), `metrics.shinContact` for shins in the steps | `gt`, scenario stairs |
+| MIS-02, MIS-03 | `metrics.modeSwitches` | `gt.tau_applied`, `mission` |
+| CUP-04..06 | `metrics.spillMargin`, `metrics.waiterError`, `metrics.cupTracking` | `gt.cup`, `ee_ref` |
+| CUP-07 | Slosh energy: not written yet | |
+| CUP-08 | `R.picked` of `tests/walk/missionRun.m`, no metric function | `gt` |
+| FUN-01..06 | `metrics.ballOutcome` (keep-up), `metrics.ballReturns` (returns) | `gt.ball_event`, `gt.p_ball`, planner prediction in `ee_ref.t_hit`/`p` |
+| NFR-03 | `metrics.stateError`, `metrics.nees`, `metrics.cupStateError` | `gt`, `est`, `cup_est` |
 | NFR-04 | `metrics.solveTimes` | `diag`, `mpc` |
 
-All metrics read ground truth (`gt`), never the estimate, so EKF and GT runs are scored identically. `metrics.sloshEnergy` is also called by the RL reward, with the observer state in training.
+Task metrics read ground truth (`gt`), never the estimate, so EKF and GT runs are scored identically. Only the estimator metrics (NFR-03) compare the two.
 
 ## 9. Compliance and versioning
 
-- `IFACE_VERSION` (string, currently `"1.0"`) is in the dictionary; every model checks it in its InitFcn and errors on mismatch.
+- `IFACE_VERSION` (string, currently `"1.5"`) is in the dictionary; every model checks it in its InitFcn and errors on mismatch.
 - `tests/interfaces/tInterfaceCompliance.m` (Test agent) loads each model, checks that root inports and outports use exactly the bus types and sample times in section 3.1, and that no controller-side model references `GroundTruthBus`. Runs in the smoke suite.
 - Each subsystem ships a **stub** with its real ports that outputs valid, constant data (e.g. a standing robot, an empty map), so every agent can run the full top model from day one with the other subsystems stubbed.
 - Changing a boundary bus: propose in `reference/decisions.md`, bump `IFACE_VERSION`, regenerate the dictionary, update stubs. Adding a field at the end of a bus is a minor bump; removing or renaming one is a major bump and needs Mauro's OK.
@@ -467,5 +493,5 @@ All metrics read ground truth (`gt`), never the estimate, so EKF and GT runs are
 
 1. **Hybrid actuator command.** Torque feedforward plus a joint PD inside the plant, as on Unitree motor drivers: `tau = tau_ff + kp*(q_des - q) + kd*(qd_des - qd)`. The WBC sends its torques with light damping; the decoupled baseline, stand-up and safe stop use position targets; `kp = kd = 0` gives pure torque control.
 2. **VIO is emulated.** True camera motion between frames plus noise, slow drift (about 1 % of distance travelled) and dropouts, fed to the real EKF. No rendered images or visual odometry algorithm (would need Unreal and a stronger GPU). The bus allows a real VIO later without changes.
-3. **Rates.** WBC and estimator 1 kHz (standard for torque-controlled legged robots, fast feedback on impacts); MPC 100 Hz (horizon ~one gait cycle, capped by the 10 ms solve budget); planning, Stateflow and RL 50 Hz (footholds change once per step, ~15 updates per 3.4 Hz slosh cycle, strike timing); sensors at their real frame rates. If NFR-05 needs it, the WBC can drop to 500 Hz by changing only `TS_CTRL`.
+3. **Rates.** WBC and estimator 1 kHz (standard for torque-controlled legged robots, fast feedback on impacts); MPC 100 Hz (horizon ~one gait cycle, capped by the 10 ms solve budget); planning, Stateflow and RL 50 Hz (footholds change once per step, ~15 updates per 3.4 Hz slosh cycle, strike timing); sensors at their real frame rates. If NFR-05 needs it, the WBC can drop to 500 Hz by changing only `TS_CTRL`. **Done with IFACE 1.2 (2026-12-12).**
 4. **Slosh observer.** A cup IMU beside the cup on the gripper drives a 4-state pendulum observer (same model as the plant's slosh), giving `slosh_ang`, `slosh_rate` and `spill_margin_est` to Mission (MIS-05) and the RL residual without ground truth.
