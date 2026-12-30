@@ -1,6 +1,8 @@
 # Table tennis in the full mission
 
-Status 2026-12-28: built and flown. The place in the mission (after the descent) is a proposal, Mauro can still change it.
+Status 2026-12-30: built, flown and committed (`68e5d3f`). The place in the mission (after the descent) is still marked as a proposal in the decision log; Mauro can change it.
+
+**Latest result (29 December, estimated state):** full missions with seeds 0 and 3, 10 of 10 balls each, no fall, no spill, predicted ball position at most 25 and 18 mm off. The committed version (spin from the physics fit) was flown with seed 3: 10 of 10, landing 13 cm (median) from the aim point, 22 mm. The results table below is from 28 December, **before** the robot corrected its place at the table with the lidar; that correction solved the FUN-05 problem described under it (`table-tennis-spin.md`, "Place at the table from the lidar").
 
 ## Sequence
 
@@ -12,7 +14,7 @@ Status 2026-12-28: built and flown. The place in the mission (after the descent)
 | PLACE | `placePlan`: over the spot of the pick-up, down, let go, back. Its height is kept relative to the feet, because the estimated height drifts 15 to 22 mm in a mission. The arm stays in CARRY_CUP until the cup stands (with GRASP the body's last step spilled it) and never opens more than 15 mm from the spot | Gripper open, 12 s |
 | PICK_PADDLE | `graspPlan` to the paddle's stand at (0.25, -0.75), handle 0.80 m high: a known place, no camera search, not weighed | Gripper closed, hand at rest, 13 s |
 | WALK | Trot turn by 180 degrees to `params.table.frame` (-0.4, 0), back to the stairs | Within 5 cm and 0.05 rad |
-| TABLE_TENNIS | Stand and return the balls (`returnPlan`) | No ball in sight for 6 s |
+| TABLE_TENNIS | Correct the place from the table's outline in the lidar (`tableFix`, 2 s), stand and return the balls (`returnPlan`) | No moving ball for 6 s (`ballMoving`: a ball lying at the net does not count) |
 
 ## Why after the descent and not on the top landing (MIS-01 as written)
 
@@ -26,9 +28,9 @@ Status 2026-12-28: built and flown. The place in the mission (after the descent)
 
 - Plant: the hand can let go of the cup (it stands if let go at most 1 cm above and 5 degrees tilted, else it falls); the paddle latches on its stand (`plantPaddleObject`, 3 cm); table and launcher in a play frame (`playFrame`); the launcher's schedule starts when the robot has stood at the table with the paddle for 3 s (`launcherReady`). The robot gets no signal from the launcher.
 - Mission reads whether a ball is in sight one step late: perception reads from Mission which tool is in the hand, and a direct connection was an algebraic loop.
-- No bus or port change (IFACE unchanged).
+- No bus or port change on 28 December. Since then: IFACE 1.3 to 1.5, see `interface-contracts.md`.
 
-## Results (controller W, estimated state)
+## Results of 28 December (controller W, estimated state)
 
 | Run | Balls returned | Fall / spill | FUN-05, largest | Foot slip |
 |---|---|---|---|---|
@@ -44,7 +46,7 @@ Status 2026-12-28: built and flown. The place in the mission (after the descent)
 | Table height from the feet, seed 1 | 10 of 10 | none | 49.9 mm | 4.2 mm |
 | Table height from the feet, seed 2 | 10 of 10 | none | **78.8 mm** | 5.8 mm |
 
-The mission takes 162 to 165 s. The predicted ball position 100 ms before the hit meets the Must (5 cm) except in seed 2, and never the Should (2 cm); in runs that start at the table it was at most 20 mm. The cause is the robot's own estimate. Its height is 25 to 40 mm too high at the table: about 15 mm from the stairs, about 12 mm from the trot turn to the table and up to 13 mm from the game. In seed 2 its heading was also 2.2 degrees off after the turn, which moves the ball 7 cm sideways. Relative to the robot the ball's estimate was at most 17 mm off in seeds 0, 3 and 5, which is why the hits work. FUN-05 is measured in the world, so it needs a correction of the estimate at the table, for example from the table's edge.
+The mission takes 162 to 165 s. The predicted ball position 100 ms before the hit meets the Must (5 cm) except in seed 2, and never the Should (2 cm); in runs that start at the table it was at most 20 mm. The cause is the robot's own estimate. Its height is 25 to 40 mm too high at the table: about 15 mm from the stairs, about 12 mm from the trot turn to the table and up to 13 mm from the game. In seed 2 its heading was also 2.2 degrees off after the turn, which moves the ball 7 cm sideways. Relative to the robot the ball's estimate was at most 17 mm off in seeds 0, 3 and 5, which is why the hits work. FUN-05 is measured in the world, so it needed a correction of the estimate at the table; done on 29 December with the table's outline in the lidar.
 
 The filter and the planner take the table's height from the ground under the feet (`tableHeight`), so the bounce fits the estimated height. This does not change FUN-05 (seed 3: 45.7 mm before, 46.8 mm after); one flight each is too little to tell whether the returns land better.
 

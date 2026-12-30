@@ -1,5 +1,7 @@
 # Agent roster v2 (2026-12-06, after architecture discussion)
 
+> Note, 30 December 2026: the roles are taken in turn by one or a few Claude Code sessions, each working on one topic in its own thread. RL (agent 5) now trains the legs for the stairs in MuJoCo and PyTorch, not the cup residual: `docs/design/rl-stairs.md`.
+
 Workflow: AI builds, Mauro reviews. Agents edit files and run simulations freely; commits/pushes need Mauro's OK. Stage gates: tests pass + Mauro review. Every agent action logged by a hook (AI usage record).
 
 | # | Agent | Owns | Main tools | Edits? |

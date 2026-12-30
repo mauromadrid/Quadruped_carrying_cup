@@ -1,5 +1,7 @@
 # Fun task: options and table tennis feasibility (draft for discussion, 2026-12-07)
 
+> **Status, 30 December 2026: table tennis was chosen and works, kept as the reasoning.** Level L1 (keep-up, standing) and L2 (200 of 200 returns) pass their Must. L3 without steps: 59 of 80 balls up to 0.5 m to the side. L4: any aim point on the far half, landing 13 cm (median) from it. See `docs/design/table-tennis-mission.md` and `docs/design/table-tennis-spin.md`.
+
 ## 1. Table tennis: is it feasible on B2 + Z1?
 
 **Short answer: yes for a scoped version (returning balls from a launcher with a short punch-block stroke), no for real table tennis (smashes, topspin, fast rallies).**

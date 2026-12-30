@@ -1,5 +1,11 @@
 # Control architecture: state of the art and proposal (draft for discussion, 2026-12-06)
 
+> **Status, 30 December 2026: decided and built, kept as the reasoning behind the design.** What differs from the text below:
+> - Controller W is the SRBD MPC (100 Hz) with a **force-level** QP (500 Hz), not a joint-space inverse-dynamics QP. The arm has its own task controller and is not in the QP.
+> - The four questions of section 4 are settled: torque command with a joint PD, EKF for final results, stairs measured by the scan, water as a single pendulum.
+> - The RL residual on the cup is not started. A learned controller for the legs on the stairs is in progress (`docs/design/rl-stairs.md`).
+> - How the controller works today: `docs/handoff.md`.
+
 ## 1. State-of-the-art families for legged manipulators
 
 | Family | Idea | Examples | Fit for us |

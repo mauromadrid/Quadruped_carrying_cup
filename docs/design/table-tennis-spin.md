@@ -1,6 +1,21 @@
 # Table tennis: harder balls and spin
 
-Status 2026-12-28: in work.
+Status 2026-12-30: finished and committed (`68e5d3f`). The sections below are the working record in order of time; later ones replace earlier ones.
+
+**In use now**
+
+| Part | Version |
+|---|---|
+| Place at the table | 1.25 m from the near edge, corrected with the lidar (`tableFix`) |
+| Reach | Wide stance and body shift. All side steps are off |
+| Spin | Fit of the flight physics to all camera points (`spinFit`). The network (`spinNet`) is off (`fit.net`) |
+| Rubber | Network trained on measured hits (`paddleBounce`), in the plant and in the planner |
+| Hit | Grid over hit point, three flight times and five hand angles, by the fastest joint |
+| Aim | Any point on the far half (`aim_point`, IFACE 1.5) |
+
+**Results, estimated state:** wide, fast, spinning balls 15 of 20, landing 13 cm (median) from the aim point; easy balls 10 of 10.
+
+**Decided on 30 December: no further work.** The misses are mostly fast balls that pass less than 40 cm left of the robot's middle, where the arm has no time. Offline, of 76 hard balls: 53 returned today; 53 with a side step as fast as floor friction allows (40 cm in 0.52 s); 64 only with an almost instant step. Facing the table sideways: 54 against 50, with realistic grip. Standing 10 or 20 cm further right: 51. A ready pose with a more bent elbow: 57, and 52 instead of 50 on 77 new balls; not adopted.
 
 ## Order
 
