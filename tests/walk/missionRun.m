@@ -15,14 +15,15 @@ arguments
     opts.StopTime (1,1) double = 175
     opts.Balls (1,1) double = 10           % returned after the paddle's pick-up (R.returned of R.nBalls)
     opts.Start (1,4) double = [-0.6 0 0 0]
+    opts.Controller (1,:) char {mustBeMember(opts.Controller, {'W', 'L'})} = 'W'   % L: learned legs on the stairs
 end
 p = defaultParams();
 cfg = defaultCfg(); cfg.env = 'S17'; cfg.seed = seed;
 scn = makeScenario(cfg);
 env = envGeometry('S17', 6, scn.riser_dh(:), scn.tread_dd(:));
 [run, r] = walkRun('CRAWL', 3.0, opts.StopTime, 'Env', 'S17', 'Mission', 'REAL', 'Perception', 'REAL', ...
-    'Controller', 'W', 'CupPick', true, 'Seed', seed, 'Start', opts.Start, 'Balls', opts.Balls, 'StateSource', opts.StateSource, ...
-    'Name', sprintf('S17_mission_W_%s_seed%d', opts.StateSource, seed));
+    'Controller', opts.Controller, 'CupPick', true, 'Seed', seed, 'Start', opts.Start, 'Balls', opts.Balls, 'StateSource', opts.StateSource, ...
+    'Name', sprintf('S17_mission_%s_%s_seed%d', opts.Controller, opts.StateSource, seed));
 g = run.gt;
 R.seed = seed;
 R.picked = any(g.cup.active);

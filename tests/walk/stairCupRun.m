@@ -13,12 +13,13 @@ arguments
     seed (1,1) double {mustBeInteger, mustBeInRange(seed, 0, 20)}
     opts.StateSource (1,:) char = 'GT'
     opts.StopTime (1,1) double = 48
+    opts.Controller (1,:) char {mustBeMember(opts.Controller, {'W', 'L'})} = 'W'   % L: learned legs, only 'up'
 end
 cfg = defaultCfg(); cfg.env = 'S17'; cfg.seed = seed;
 scn = makeScenario(cfg);
 env = envGeometry('S17', 6, scn.riser_dh(:), scn.tread_dd(:));
-args = {'Env', 'S17', 'Perception', 'REAL', 'Controller', 'W', 'CupHeld', true, 'Seed', seed, ...
-    'StateSource', opts.StateSource, 'Name', sprintf('S17_%s_W_%s_cup_seed%d', direction, opts.StateSource, seed)};
+args = {'Env', 'S17', 'Perception', 'REAL', 'Controller', opts.Controller, 'CupHeld', true, 'Seed', seed, ...
+    'StateSource', opts.StateSource, 'Name', sprintf('S17_%s_%s_%s_cup_seed%d', direction, opts.Controller, opts.StateSource, seed)};
 if strcmp(direction, 'up')
     [run, r] = walkRun('CRAWL', 3.0, opts.StopTime, args{:});
 else

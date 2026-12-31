@@ -7,7 +7,7 @@ function x = ekfPredict(x, s, E)
 %   moves at w_shank x (rf e_z), w_shank = C (w + w_leg(q, qd)) (W); this is
 %   about 5 mm per trot stance, a 5 % odometry drift if left out. Its small
 %   dependence on dth and the gyro bias is left out of F. Random walk on top:
-%   E.foot_rw_stance in contact, E.foot_rw_swing in swing or while the foot
+%   E.foot_rw_stance in contact, up to E.foot_rw_light more below the load E.f_full, E.foot_rw_swing in swing or while the foot
 %   slides (footSlipping).
 %#codegen
 dt = E.dt;
@@ -34,7 +34,8 @@ qn(4:6) = E.acc_nd^2;
 qn(7:9) = E.gyro_nd^2;
 for i = 1:4
     if stance(i)
-        qn(9 + (3*i-2:3*i)) = E.foot_rw_stance^2;
+        light = min(max(1 - s.foot_force(i) / E.f_full, 0), 1);     % a foot with little load may slide slowly (level, its height still counts)
+        qn(9 + (3*i-2:3*i)) = [(E.foot_rw_stance + E.foot_rw_light * light)^2 * [1; 1]; E.foot_rw_stance^2];
     else
         qn(9 + (3*i-2:3*i)) = E.foot_rw_swing^2;
     end

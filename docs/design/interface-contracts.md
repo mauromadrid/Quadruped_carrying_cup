@@ -1,6 +1,6 @@
-# Interface contracts (IFACE 1.5)
+# Interface contracts (IFACE 1.6)
 
-Status: v1.0 agreed 2026-12-10; brought up to IFACE 1.5 (code of 29 December) on 2026-12-30. Changes go through `reference/decisions.md` and bump `IFACE_VERSION`. If this text and `interfaces/defineInterfaces.m` differ, the code is right.
+Status: v1.0 agreed 2026-12-10; brought up to IFACE 1.6 on 2026-12-30. Changes go through `reference/decisions.md` and bump `IFACE_VERSION`. If this text and `interfaces/defineInterfaces.m` differ, the code is right.
 
 | IFACE | Date | Change |
 |---|---|---|
@@ -10,8 +10,7 @@ Status: v1.0 agreed 2026-12-10; brought up to IFACE 1.5 (code of 29 December) on
 | 1.3 | 2026-12-28 | `ScenarioBus.launch_side`, `launch_spin`; `GroundTruthBus.w_ball`; `BallStateBus.w` |
 | 1.4 | 2026-12-29 | New `TableFixBus`, Perception to StateSource |
 | 1.5 | 2026-12-29 | `MissionCmdBus.aim_point`, `target_zone` 3 |
-
-The learned stair controller will bring IFACE 1.6 (one new input of Control). It is not committed: `design/rl-stairs.md`.
+| 1.6 | 2026-12-30 | Control input `stairs` (`StairModelBus`), controller choice `L`, `GaitType.LEARNED` (`design/rl-stairs.md`) |
 
 Owner: Orchestrator (agent 0). Compliance checked by the Reviewer (agent 8) and by an automated interface test (section 9).
 Builds on: requirements v1.0 (`design/requirements-and-metrics.md`), control architecture (`design/control-architecture-options.md`), robot and sensors (`design/robot-model-options.md`, `design/fun-task-options.md` section 4).
@@ -97,7 +96,7 @@ Every rate is an integer multiple of 1 ms. Rate transitions use Rate Transition 
 ### 2.1 Latency model (owned by Plant, values in `params.sensors`)
 | Signal | Latency | Noise (set R only) |
 |---|---|---|
-| IMU, encoders, cup IMU | 1 ms | Datasheet-class white noise + bias random walk (IMU) |
+| IMU, encoders, cup IMU | 1 ms | Datasheet-class white noise + bias random walk (IMU). The cup accelerometer gives the mean over each sample |
 | Ball detections | 30-60 ms (uniform per seed) | 3D Gaussian, std growing with range, dropouts |
 | Body stereo depth, VIO | 50 ms | Depth noise growing with range squared; VIO drift |
 | Wrist depth | 50 ms | Depth noise, minimum range 7 cm |
@@ -417,7 +416,7 @@ Internal to variant W, but logged because the benchmark and NFR-04 need it:
 | Enum | Values |
 |---|---|
 | `MissionMode` | `IDLE`, `STAND`, `SCAN`, `WALK`, `APPROACH_PEDESTAL`, `PICK_CUP`, `CLIMB`, `DESCEND`, `PLACE`, `PICK_PADDLE`, `TABLE_TENNIS`, `RECOVER`, `DONE`, `FAILED` |
-| `GaitType` | `STAND`, `TROT`, `CRAWL`, `STEP_ADJUST` (sidesteps for footwork) |
+| `GaitType` | `STAND`, `TROT`, `CRAWL`, `STEP_ADJUST` (sidesteps for footwork), `LEARNED` (IFACE 1.6: the learned networks move the legs, controller L) |
 | `TaskWeightSet` | `DEFAULT`, `CUP_PRIORITY`, `STRIKE`, `SCAN`, `GRASP` |
 | `EeTask` | `OFF`, `POSTURE`, `GRASP`, `CARRY_CUP`, `STRIKE`, `SCAN_LOOK` |
 | `ObjectId` | `NONE`, `CUP`, `PADDLE`, `PEDESTAL` |

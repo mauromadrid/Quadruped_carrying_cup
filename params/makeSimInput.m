@@ -34,5 +34,12 @@ if strcmp(cfg.stateSource, 'EKF')
     in = in.setBlockParameter([model '/StateSource/EKF'], 'ParameterArgumentValues', struct('RT', 'EST_RT'));
     in = in.setVariable('EST_RT', struct('pose0', scn.start_pose(:)' + cfg.estErr), 'Workspace', model);
 end
+if strcmp(cfg.mission, 'REAL') && (strcmp(cfg.controller, 'L') || strcmp(cfg.missionStart, 'TOP'))
+    P = missionParams();
+    P.learned = double(strcmp(cfg.controller, 'L'));         % the policy walks up and down the stairs
+    P.start_at_top = double(strcmp(cfg.missionStart, 'TOP'));
+    load_system('mission');
+    in = in.setVariable('P', P, 'Workspace', 'mission');
+end
 in = in.setModelParameter('StopTime', num2str(cfg.stopTime));
 end

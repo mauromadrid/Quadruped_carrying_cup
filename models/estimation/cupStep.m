@@ -12,12 +12,15 @@ function [o, c] = cupStep(o, s, est, E)
 %   estimate with the water settled: surface at rest and level in W, from the
 %   estimated attitude. Not from the accelerometer: a run starts with a short
 %   drop, where the specific force is ~0 and its direction is only noise.
+%   Active while the cup is in the hand: held from the start (s.holding), or picked up
+%   (est.held_object, from the arm torques, heldCup.m).
 %#codegen
 K = E.cup;
 c = E.tpl.cup;
 c.t = s.t;
 c.valid = est.valid;
-c.active = s.holding;
+holding = s.holding || est.held_object == ObjectId.CUP;
+c.active = holding;
 c.p_cup = est.p_tcp;
 c.q_cup = est.q_tcp;
 f = s.cup_imu_acc;
@@ -25,7 +28,7 @@ w = s.cup_imu_gyro;
 R = quatToR(est.q_tcp);
 c.f_spec_cup = R * f;
 c.waiter_err = atan2(norm(f(1:2)), f(3));
-if ~s.holding
+if ~holding
     o = cupInit();
     c.spill_margin_est = 1;
     return

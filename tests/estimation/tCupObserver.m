@@ -39,6 +39,17 @@ classdef tCupObserver < matlab.unittest.TestCase
             tc.verifyEqual(vertcat(C.rate), rate, 'AbsTol', 2e-2);
         end
 
+        function worksForAPickedUpCup(tc)
+            % mission: the cup is not in the hand at the start; the arm torques tell when it is
+            [s, est] = still(tc); s.holding = false; est.held_object = ObjectId.NONE; o = cupInit();
+            [o, c] = cupStep(o, s, est, tc.E); tc.verifyFalse(logical(c.active));
+            est.held_object = ObjectId.CUP;
+            for k = 1:50, s.cup_imu_acc = [1; 0; 9.81]; [o, c] = cupStep(o, s, est, tc.E); end
+            tc.verifyTrue(logical(c.active)); tc.verifyGreaterThan(norm(c.slosh_ang), 0.01);
+            est.held_object = ObjectId.NONE; [~, c] = cupStep(o, s, est, tc.E);
+            tc.verifyFalse(logical(c.active)); tc.verifyEqual(c.slosh_rate, zeros(2, 1));
+        end
+
         function startErrorDecaysWithTheDamping(tc)
             % cup at rest, observer started 0.1 rad wrong
             [s, est] = still(tc);

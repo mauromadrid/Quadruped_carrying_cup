@@ -8,7 +8,7 @@ function cfg = defaultCfg()
 %     cfg.mission     'STUB' | 'REAL'
 %     cfg.planning    'STUB' | 'REAL'
 %     cfg.rl          'OFF'  | 'POLICY'
-%     cfg.controller  'STUB' | 'D' | 'W'
+%     cfg.controller  'STUB' | 'D' | 'W' | 'L' (L: legs learned in MuJoCo, rlLegs.m)
 %   Benchmark controllers: D = controller D + rl OFF, W = controller W +
 %   rl OFF, W+RL = controller W + rl POLICY.
 cfg.testInputs  = 'STUB';
@@ -16,6 +16,7 @@ cfg.plant       = 'STUB';
 cfg.stateSource = 'GT';
 cfg.perception  = 'STUB';
 cfg.mission     = 'STUB';
+cfg.missionStart = 'STAND';   % 'TOP': the mission starts on the top landing with the cup (short test of the way down and after)
 cfg.planning    = 'STUB';
 cfg.rl          = 'OFF';
 cfg.controller  = 'STUB';
