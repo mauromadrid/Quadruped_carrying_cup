@@ -11,6 +11,7 @@ Updated 30 December 2026. It describes the committed code on branch `g2-walk-sca
 | Buses, rates, frames | `docs/design/interface-contracts.md`; the truth is `interfaces/defineInterfaces.m` (IFACE 1.5) |
 | Table tennis | `docs/design/table-tennis-mission.md`, `docs/design/table-tennis-spin.md` |
 | Learned stair climbing | `docs/design/rl-stairs.md` |
+| Controller W against the learned legs: gait, foot forces, joint torques, limits | `docs/analysis/controller-comparison.md` |
 | Measurements up to 26 December | `docs/gates/G0.md` to `G4.md` (history, not updated) |
 
 The shared files of the Claude project hold copies of these documents without the `docs/` in front (`handoff.md`, `design/`, `reference/`, `gates/`), copied on 30 December. The repository is the original; `G4.md` at the top level there is an old copy of 18 December.
@@ -42,7 +43,7 @@ Next: finish the learned legs, then the fault cases (MIS-04, MIS-05), chart cove
 | Mission (Stateflow) | `STAND -> SCAN -> APPROACH_PEDESTAL -> PICK_CUP -> CLIMB -> AT_TOP -> DESCEND -> RETURN_CUP -> PLACE -> PICK_PADDLE -> TO_TABLE -> PLAY -> DONE`, `missionRun(seed, 'StateSource', 'EKF')`, 175 s. **Up to the end of the descent** (27 December, about 90 s): seeds 0 to 20 all pass, spill margin 0.38 to 0.53, every stair Must met; seeds 21 to 24, never tuned on, pass too. **With table tennis** (29 December): seeds 0 and 3 pass with 10 of 10 balls; the committed version was flown once more, seed 3, 10 of 10 |
 | Empty hand | Noticed from the arm torques (`heldCup`); the robot picks up again, up to three times. Without a cup it folds the arm and stays standing |
 | Table tennis | Level 1 (keeping the ball up, standing): 57 hits in 30 s, `keepUpRun(32)`. Level 2 (launcher, standing), 28 December: `returnRun(10, 'Seed', s, 'StateSource', 'EKF')`, seeds 1 to 20 200 of 200, 20 in a row on seed 21, foot slip at most 11 mm. Aimed returns `'Zone', 1` or `2`: 20 of 20 in the asked half; balls up to 0.5 m to the side `'Side', 0.5`: 59 of 80 over seeds 1 to 8 without steps (59 of 64 within reach, 0 of 16 beyond 0.80 m to the left of the base). `offlineRally` tests planner settings in seconds |
-| Learned legs on the stairs | Controller L, `missionRun(seed, 'StateSource', 'EKF', 'Controller', 'L')`. MuJoCo: 48 of 48 up and down at 0.4 m/s with the cup. Full mission in Simscape, seed 0 (31 December): passes, 10 of 10 balls, done after 120 s (W: 165 s); with the last correction of the cup estimate flown again up to the put-down, water at most 4.1 mm. Other seeds not flown. `docs/design/rl-stairs.md` |
+| Learned legs on the stairs | Controller L, `missionRun(seed, 'StateSource', 'EKF', 'Controller', 'L')`. MuJoCo: 48 of 48 up and down at 0.4 m/s with the cup. Full mission in Simscape, seed 0 (31 December): passes, 10 of 10 balls, done after 120 s (W: 165 s); with the last correction of the cup estimate flown again up to the put-down, water at most 4.1 mm. Seeds 1 and 2 flown on the stairs only, up and down: no fall, no spill. `docs/design/rl-stairs.md` |
 | RL residual (cup correction) | Only the interface: `models/rl/rl_policy.slx` is a placeholder. Not started. The learning work went to the stairs instead (30 December); whether the cup correction is still wanted is open |
 
 **Missing for the full mission:** the fault cases (MIS-04 new scan after a poor map, MIS-05 slow down when the cup is at risk) and the chart's coverage (MIS-06). It has been flown with table tennis on few seeds only. It climbs at the crawl; the trot climb with the cup has not been tried in the mission.
@@ -62,7 +63,7 @@ Next: finish the learned legs, then the fault cases (MIS-04, MIS-05), chart cove
 3. The full mission: once, at the end, before asking for the commit.
 
 - `setupProject` first, then `runTests` (parts: `'unit'`, `'interfaces'`, `'smoke'`). The full set takes about 50 minutes.
-- Every flight is saved in `results/runs` and can be plotted later: `openRun('list')`, `plotRun`, `replayRun` (3-D video). These files are not in git.
+- Every flight is saved in `results/runs` and can be plotted later: `openRun('list')`, `plotRun`, `replayRun` (3-D video). `compareLegs` and `compareVideo` put controller W and the learned legs side by side on the stairs (figures, table, video in `results/compare`). These files are not in git.
 - One flight: `walkRun('TROT', 3.0, 9.5, 'Env', 'S17', 'Perception', 'REAL', 'Controller', 'W', 'StateSource', 'EKF', 'Seed', 1)`. One flight of 10 s takes about 3 minutes. The mission took 20 to 28 minutes when it ended after the descent (90 s); with table tennis it is 175 s long and takes longer.
 - Sets of flights, in `tools/flights`: `pushRep` (pushes on the stairs from shifted starts), `trotEkf`, `pushCupE`, `roughCup`, `missionSet` (full missions), `downSet` (only the way down with the cup, 13 minutes). Also `stairCupRun`, `missionRun`, `keepUpRun` and `returnRun` in `tests/walk`. `tools/tennis/offlineRally` tests table tennis settings in seconds.
 - **Flights while you edit:** never edit the sources of a copy that is flying. Make a second copy with `tools/flights/syncCopy.sh <repo> <copy>` and fly there with `runCopy.sh`.

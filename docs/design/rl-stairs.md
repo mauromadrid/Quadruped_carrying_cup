@@ -69,7 +69,7 @@ With the cup, estimated state and sensor noise. The water may rise 20 mm.
 
 **Earlier flights at 0.2 m/s, before the accelerometer fix** (older networks): climb seeds 1 to 8 at most 12.3 mm; way down seeds 0 to 3 at most 10.7 mm, shins 0 to 9 mm into a step edge; scan, pick-up, climb and way down in one flight, seeds 0, 1 and 3, 17.0, 11.5 and 18.4 mm.
 
-**Against controller W:** the climb of W runs at 0.13 m/s, the learned one now at 0.4 m/s. With the fixed accelerometer both keep the water equally calm on the same climb (seed 2: 3.5 and 3.6 mm). More seeds have not been compared.
+**Against controller W:** the climb of W runs at 0.13 m/s, the learned one now at 0.4 m/s. With the fixed accelerometer both keep the water equally calm on the same climb (seed 2: 3.5 and 3.6 mm). Gait, foot forces, joint torques and their limits on three seeds each way: [controller comparison](../analysis/controller-comparison.md). The learned climb turns the calf joints up to 15 % faster than their rated speed, steps close to the edges and loads the rear right foot most; the training has no speed limit.
 
 ## Found on the way
 
@@ -100,6 +100,7 @@ MuJoCo has no controller W, so it cannot show the hand-over, the scan or the mis
 ## Not finished
 
 - Full mission on more than one seed.
-- Comparison with controller W on more than one seed.
+- Climb: joint speed limit in the training, distance to the step edges, even load left and right.
+- Comparison with controller W on more than three seeds and on slippery stairs.
 - A 200 N side push on the climb spills the cup in 7 of 48 (no falls). Two more hours of training with stronger pushes gave 1 and 5 of 48, but single spills without a push and rougher climbs, so they were not adopted. The push gives the body about 0.5 m/s in 0.2 s, which by itself swings the water by roughly 14 to 17 mm; the arm would have to absorb it, not the legs.
 - `cupsim.py` replays the errors of the state filter; it cannot show an error that the motion itself causes, such as the sliding foot above.
