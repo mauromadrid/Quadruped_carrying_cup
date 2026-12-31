@@ -67,7 +67,7 @@ P.tab = [isfield(sc, 'launch_count') && double(sc.launch_count(1)) > 0, double(s
 S.P = P; S.p = p; S.E = P.env;
 S.rb = b2z1Tree('floating');
 S.rb.DataFormat = 'column';
-[S.jn, S.idx] = jointIndex(S.rb);
+[S.jn, S.idx] = treeJointIndex(S.rb);
 S.col = [0.90 0.50 0.05; 0.10 0.45 0.85];          % front, rear lidar
 % 1280 x 720 points: at 125 % display scaling a 1600 x 900 figure did not fit
 % the screen and the right-hand panels were cut off in the video
@@ -99,7 +99,7 @@ annotation(S.fig, 'textbox', [0.01 0.005 0.63 0.05], 'EdgeColor', 'none', 'FontS
 for ax = [S.main S.cam]
     hold(ax, 'on'); axis(ax, 'equal'); axis(ax, 'off'); ax.Clipping = 'off';
     camproj(ax, 'perspective'); ax.CameraUpVector = [0 0 1];
-    stairs3(ax, S.E);
+    drawStairs(ax, S.E);
 end
 S.pick = isfield(info.cfg, 'cupPick') && info.cfg.cupPick && isfield(sc, 'pedestal_pose');
 if S.pick                                    % pedestal of the pick-up (CUP-08), turned by its yaw
@@ -121,16 +121,16 @@ if S.tennis || S.hold
             if ~mission && abs(double(sc.start_pose(1, 4))) < pi / 2, G.frame = [0 0 0]; end     % older runs: table ahead of the start
             [Rf, ff] = playFrame(G); S.Rf = Rf; S.ff = ff;
             ax = hgtransform('Parent', w0, 'Matrix', [Rf ff; 0 0 0 1]);
-            box3(ax, [G.x0 + G.len / 2, G.y0, z0 - 0.015], [G.len, G.width, 0.03], [0.10 0.35 0.30]);
-            box3(ax, [G.x0 + G.len / 2, G.y0, z0 + G.net / 2], [0.01, G.width, G.net], [0.95 0.95 0.95]);
+            drawBox(ax, [G.x0 + G.len / 2, G.y0, z0 - 0.015], [G.len, G.width, 0.03], [0.10 0.35 0.30]);
+            drawBox(ax, [G.x0 + G.len / 2, G.y0, z0 + G.net / 2], [0.01, G.width, G.net], [0.95 0.95 0.95]);
             for lx = [0.15, G.len - 0.15], for ly = [-0.6 0.6]
-                box3(ax, [G.x0 + lx, G.y0 + ly, (z0 - 0.03) / 2], [0.05 0.05 z0 - 0.03], [0.35 0.35 0.35]);
+                drawBox(ax, [G.x0 + lx, G.y0 + ly, (z0 - 0.03) / 2], [0.05 0.05 z0 - 0.03], [0.35 0.35 0.35]);
             end, end
             nz = [G.x0; G.y0; z0] + p.launcher.p(:);
-            box3(ax, nz' + [0.12 0 0], [0.2 0.1 0.1], [0.25 0.25 0.28]);
+            drawBox(ax, nz' + [0.12 0 0], [0.2 0.1 0.1], [0.25 0.25 0.28]);
             ax = w0;
             if mission                             % the paddle's stand
-                sp = p.paddle.stand; box3(ax, [sp(1:2), (sp(3) - 0.05) / 2], [0.12 0.12 sp(3) - 0.05], [0.72 0.62 0.50]);
+                sp = p.paddle.stand; drawBox(ax, [sp(1:2), (sp(3) - 0.05) / 2], [0.12 0.12 sp(3) - 0.05], [0.72 0.62 0.50]);
             end
         end
         S.ball(ax == [S.main S.cam]) = surf(ax, X, Y, Z, 'FaceColor', [1 0.55 0], 'EdgeColor', 'none');
@@ -146,11 +146,11 @@ for j = 1:2
     S.cup(j) = surf(ax(j), X, Y, Z, 'FaceColor', [0.1 0.45 0.85], 'EdgeColor', 'none', 'Visible', 'off');
     S.pts(j) = scatter3(ax(j), NaN, NaN, NaN, 5, [0 0 0], 'filled');
 end
-S.trunk = trunk(S.main);
+S.trunk = robotTrunk(S.main);
 material(S.main, 'dull');
 if S.side
     S.pts(2).Visible = 'off';              % the side view shows the robot and the true stairs only
-    S.trunk2 = trunk(S.cam);
+    S.trunk2 = robotTrunk(S.cam);
     camproj(S.cam, 'orthographic');
     material(S.cam, 'dull');
 end
@@ -276,62 +276,9 @@ S.title.String = sprintf('%s,  t = %.1f s', S.name, t);
 drawnow;
 end
 
-function T = trunk(ax)
-% The floating tree carries the trunk's mass but not its mesh: copy the trunk
-% patches of the fixed tree (those that stay put when the joints move) into a
-% transform that follows the base.
-rb = b2z1Tree('fixed'); rb.DataFormat = 'column';
-f = figure('Visible', 'off'); a = axes(f);
-q0 = homeConfiguration(rb);
-show(rb, q0, 'Parent', a, 'Frames', 'off', 'PreservePlot', false);
-p0 = findall(a, 'Type', 'patch'); v0 = arrayfun(@(h) mean(h.Vertices, 1), p0, 'UniformOutput', false);
-show(rb, q0 + 0.3, 'Parent', a, 'Frames', 'off', 'PreservePlot', false);
-p1 = findall(a, 'Type', 'patch'); v1 = arrayfun(@(h) mean(h.Vertices, 1), p1, 'UniformOutput', false);
-T = hgtransform('Parent', ax);
-for i = 1:min(numel(p0), numel(p1))
-    if norm(v0{i} - v1{i}) < 1e-9
-        copyobj(p1(i), T);
-    end
-end
-close(f);
-end
-
 function s = stateAt(g, k)
 s = struct('q', double(g.state.q(k, :))', 'p_WB', double(g.state.p_WB(k, :))', ...
     'q_WB', double(g.state.q_WB(k, :))', 'p_tcp', double(g.state.p_tcp(k, :))');
-end
-
-function [names, idx] = jointIndex(rb)
-% Configuration index of each contract joint (b2z1JointMap order) in the floating tree.
-names = b2z1JointMap();
-jn = {}; pos = []; n = 0;
-for b = 1:rb.NumBodies
-    J = rb.Bodies{b}.Joint;
-    switch J.Type
-        case 'fixed', continue
-        case 'floating', n = n + 7;
-        otherwise, n = n + 1; jn{end + 1} = J.Name; pos(end + 1) = n; %#ok<AGROW>
-    end
-end
-idx = zeros(numel(names), 1);
-for j = 1:numel(names)
-    m = find(strcmp(jn, names{j}));
-    if ~isempty(m), idx(j) = pos(m); end
-end
-idx = idx(idx > 0);
-end
-
-function stairs3(ax, E)
-box3(ax, [E.pos(1, 1:2) -0.02], [E.size(1, 1:2) 0.04], [0.90 0.91 0.93]);
-for b = 2:E.n_steps + 1
-    box3(ax, E.pos(b, :), E.size(b, :), [0.80 0.82 0.85] - 0.02 * mod(b, 2));
-end
-end
-
-function box3(ax, c, s, col)
-v = [-1 -1 -1; 1 -1 -1; 1 1 -1; -1 1 -1; -1 -1 1; 1 -1 1; 1 1 1; -1 1 1] / 2 .* s + c;
-patch('Parent', ax, 'Vertices', v, 'Faces', [1 2 3 4; 5 6 7 8; 1 2 6 5; 2 3 7 6; 3 4 8 7; 4 1 5 8], ...
-    'FaceColor', col, 'EdgeColor', [0.45 0.48 0.52], 'FaceLighting', 'flat');
 end
 
 function f = outFile(base, ext)
