@@ -77,6 +77,18 @@ classdef tRlLegs < matlab.unittest.TestCase
             for t = 2.02:0.02:6, est.p_WB = x0 + [0.2 * (t - 2.02); 0; 0]; [e, ~, s] = rlCup(s, t, est, ee, fh, tc.P); end
             tc.verifyTrue(s.go); tc.verifyEqual(s.x(1), est.p_WB(1), 'AbsTol', 0.02); tc.verifyGreaterThan(e.twist(1), 0.1);
         end
+        function cupMovesOverToThePlanAfterTheStairs(tc)
+            [est, ~, ~, ~, s] = tc.start(); ee = stubData('EeRefBus'); ee.task = EeTask.CARRY_CUP;
+            fh = stubData('FootholdPlanBus'); s.go = false; est.q(13:18) = 0;
+            for t = 0:0.02:4, [a, ~, s] = rlCup(s, t, est, ee, fh, tc.P); end
+            s.on = true; [a, ~, s] = rlCup(s, 4.02, est, ee, fh, tc.P); s.on = false;
+            ee.p = a.p - [0.1; -0.05; 0.2]; ee.q = a.q; k = 0; p = zeros(3, 200); v = p;
+            for t = 4.04:0.02:8, k = k + 1; [e, ~, s] = rlCup(s, t, est, ee, fh, tc.P); p(:, k) = e.p(:); v(:, k) = e.twist(1:3); end
+            p = p(:, 1:k); v = v(:, 1:k);
+            tc.verifyEqual(p(:, 1), a.p(:), 'AbsTol', 1e-9); tc.verifyEqual(p(:, end), ee.p(:), 'AbsTol', 1e-12);
+            tc.verifyEqual(diff(p, 1, 2) / 0.02, (v(:, 1:end-1) + v(:, 2:end)) / 2, 'AbsTol', 2e-3);
+            ee.p = ee.p + 0.3; e = rlCup(s, 8.02, est, ee, fh, tc.P); tc.verifyEqual(e, ee);      % the put-down reaches the arm
+        end
         function noCupPassesThePlanOn(tc)
             [est, ~, ~, ~, s] = tc.start(); ee = stubData('EeRefBus'); fh = stubData('FootholdPlanBus'); s.go = false;
             [e, f, s] = rlCup(s, 0, est, ee, fh, tc.P); tc.verifyEqual(e, ee); tc.verifyEqual(f, fh); tc.verifyTrue(s.go);

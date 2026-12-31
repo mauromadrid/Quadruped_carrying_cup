@@ -1,6 +1,6 @@
 """python cupsim.py NET.pt [seconds] : 48 robots on the S17 stairs in MuJoCo, moving arm with the project's own controller, cup and water.
 The arm controller, cup path and water model are the project's MATLAB functions, compiled to cup/cuparm.dll (cupArmBatch.m).
-env: BACK=1 way down, V speed, DR=1 position error of the state filter, NOISE=1 noise on body speed and turn rate, VAR=0 all robots nominal."""
+env: BACK=1 way down, V speed, DR=1 position error of the state filter, NOISE=1 noise on body speed and turn rate, VAR=0 all robots nominal, MU friction, RISER step height (m), PUSH side push on the trunk (N, 0.2 s, once on the stairs)."""
 import os, sys, ctypes, time, numpy as np, torch, mujoco
 import env as E
 from build import build, JN, LEGS, ARM, TMAX
@@ -9,9 +9,9 @@ ev = lambda k, d: float(os.environ.get(k, d)); N = 48; DT = .001; G = 9.81; FREE
 DAMP = np.array([1.5, 2.5, 1.5, 1.5, 1.5, 1.5])                    # motor model 0.5 and the URDF's joint damping, as in Simscape
 class CupPool:
     def __init__(s, nvar=6, seed=0):
-        r = np.random.default_rng(3); s.models = []; s.nvar = nvar; h = .17; L = 6
+        r = np.random.default_rng(3); s.models = []; s.nvar = nvar; h = ev('RISER', .17)
         for v in range(N):
-            var = v > 0 and ev('VAR', 1) > 0; td = E.TREAD; mu = r.uniform(.5, .9) if var else .6; hs = np.cumsum(h + (r.uniform(-.005, .005, 6) if var else np.zeros(6)))
+            var = v > 0 and ev('VAR', 1) > 0; td = E.TREAD; mu = ev('MU', 0) or (r.uniform(.5, .9) if var else .6); hs = np.cumsum(h + (r.uniform(-.005, .005, 6) if var else np.zeros(6)))
             st = [(E.X0 + td * i, E.X0 + td * 11 + E.TOP - td * i, hs[i]) for i in range(6)]
             sp = build(steps=st, mu=mu, dt=DT)
             for j in list(sp.joints):
@@ -30,10 +30,10 @@ CUP = dict(l.split('=') for l in open(HERE + '/cup/params.txt').read().split('\n
 def rotm(q):
     w, x, y, z = q.T; return np.stack([1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y), 2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x), 2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)], 1).reshape(-1, 3, 3)
 def fly(pt, T=None, seed=1):
-    torch.set_num_threads(1); r = np.random.default_rng(seed); E.Pool = CupPool; e = E.Env(N, threads=4, seed=5); c = torch.load(pt, weights_only=False); f = AC(e.nobs, 12); f.load_state_dict(c['f'])
+    torch.set_num_threads(1); r = np.random.default_rng(seed); E.Pool = CupPool; e = E.Env(N, threads=5, seed=5); c = torch.load(pt, weights_only=False); f = AC(e.nobs, 12); f.load_state_dict(c['f'])
     m = e.p.models[0]; qa = np.array([m.joint(n).qposadr[0] for n in ARM]); va = np.array([m.joint(n).dofadr[0] for n in ARM]); lib = ctypes.CDLL(HERE + '/cup/cuparm.dll'); D = ctypes.c_double; P = np.ctypeslib.ndpointer(float, flags='C')
     lib.cupArmBatch.argtypes = [D, D, D, D, P, P, P, P, P, P]; lib.cupArmBatch.restype = None; tau, rise, go, psi = np.zeros((N, 6)), np.zeros(N), np.zeros(N), np.zeros((N, 2)); V = ev('V', .2); B = E.BACK; sg = -1 if B else 1
-    e.lev[:] = 6; e.mi[:] = 6 * e.p.nvar; yaw = r.uniform(-.05, .05, N); q = np.zeros((N, e.nq)); q[:, 0] = (3.1 if B else 0) + r.uniform(-.1, .1, N); q[:, 1] = r.uniform(-.05, .05, N); q[:, 2] = e.h(q[:, 0]) + .56
+    e.lev[:] = 6; E.RISERS = np.where(np.arange(len(E.RISERS)) == 6, ev('RISER', .17), E.RISERS); PU = ev('PUSH', 0); xp = r.uniform(1.2, 2.4, N); sp = r.choice([-1, 1], N); tp = np.full(N, 1e9); mass = np.array([mm.body_subtreemass[1] for mm in e.p.models]); e.mi[:] = 6 * e.p.nvar; yaw = r.uniform(-.05, .05, N); q = np.zeros((N, e.nq)); q[:, 0] = (3.1 if B else 0) + r.uniform(-.1, .1, N); q[:, 1] = r.uniform(-.05, .05, N); q[:, 2] = e.h(q[:, 0]) + .56
     q[:, 3] = np.cos(yaw / 2); q[:, 6] = np.sin(yaw / 2); q[:, e.qi] = E.QS; q[:, qa] = CUP['q_home']; e.st[:] = 0; e.st[:, 1:1 + e.nq] = q
     e.act[:] = 0; e.t[:] = 0; e.dr[:] = r.uniform(-1, 1, (N, 2)) * [.05, .10] * ev('DR', 0); e.cmd[:] = 0; Y = np.zeros((N, 68)); YE = np.zeros((N, 52)); er = None; U = np.zeros((N, 1, 18)); T = T or 24; xg = .3 if B else 3.0; dead = np.zeros(N, bool); L = []; ns = ev('NOISE', 1); sens = None
     Z = np.load(HERE + '/cup/ekferr_up.npz'); Z = {a: Z[a].astype(float) for a in ('p', 'ang', 'v', 'w', 'q', 'qd')}; ne = len(Z['p']); ti = r.integers(-100, 100, N) if ns else 0; ie = np.arange(N) % ne
@@ -41,6 +41,8 @@ def fly(pt, T=None, seed=1):
         q, v = e.split()
         if k % 2 == 0 and ns:                                    # what the robot believes: truth plus the recorded errors of the state filter and encoders
             j = np.clip(k // 2 + ti, 0, Z['p'].shape[1] - 1); er = {a: ns * z[ie, j] for a, z in Z.items()}
+        if PU:                                                   # as a sideways speed change per step, spread over 0.2 s
+            tp = np.where((tp > 1e8) & (sg * (q[:, 0] - xp) > 0) & (go > .5), k * DT, tp); h = (k * DT >= tp) & (k * DT < tp + .2); e.st[:, 1 + e.nq + 1] += h * sp * PU / mass * DT; q, v = e.split()
         if k % 20 == 0:                                          # the leg network, 50 Hz
             rest = .15 - sg * (q[:, 0] - xg); e.cmd[:, 0] = np.where((go < .5) | (rest < 0), 0, sg * np.minimum(V, np.maximum(.15, rest))); st0 = e.st; e.st = est_state(e, q, v, er, qa, va) if ns else st0; o = e.obs(False); e.st = st0
             with torch.no_grad(): e.act = np.clip(f.pi(torch.from_numpy(o)).numpy().astype(float), -4, 4)

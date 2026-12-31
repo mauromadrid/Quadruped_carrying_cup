@@ -12,14 +12,14 @@ Teach the legs to climb the stairs with the cup and to walk backward down the sa
 |---|---|
 | Training (`ppo.py`, `env.py`, `ppo_net.py`, `build.py`), test and video (`evalp.py`), export to MATLAB (`export.py`, `par.py`) | `tools/rl` |
 | Test with moving arm, cup and water in MuJoCo (`cupsim.py`, `buildCupArm.m`) | `tools/rl`, `tools/rl/cup` |
-| Networks in use: climb (`up.pt`, eighth climbing run), way down (`down.pt`, sixth run) | `tools/rl/runs`, exported to `models/rl/stairPolicy.mat` and `stairPolicyDown.mat` |
+| Networks in use: climb (`up.pt`, eighth climbing run), way down (`down.pt`, seventh run) | `tools/rl/runs`, exported to `models/rl/stairPolicy.mat` and `stairPolicyDown.mat` |
 | Controller: legs, cup path, parameters | `models/control/rlLegs.m`, `rlCup.m`, `rlLegsParams.m`, model `control_L.slx` |
 | Older networks and logs | `C:\Users\Mauro\b2z1-rl` on Mauro's laptop |
 
 Python 3.12 with mujoco 4.2.0, PyTorch (processor), numpy, scipy. From `tools/rl`:
 
 ```
-BACK=1 VLO=.15 VHI=.55 SHIN=4 STEADY=6 ENT=.002 python ppo.py NAME 1.0 runs/down.pt    # train on for one hour (way down)
+BACK=1 VLO=.25 VHI=.6 SHIN=4 STEADY=8 ENT=.002 python ppo.py NAME 1.0 runs/down.pt    # train on for one hour (way down)
 WALL=1 SLIP=.3 STEADY=5 ENT=.002 python ppo.py NAME 1.0 runs/up.pt                     # climb
 BACK=0 V=.4 python cupsim.py runs/up.pt                                              # 48 climbs with the cup, about a minute
 python export.py runs/up.pt ../../models/rl/stairPolicy.mat; python par.py runs/up.pt ../../models/rl/stairPolicy.mat
@@ -33,7 +33,7 @@ python export.py runs/up.pt ../../models/rl/stairPolicy.mat; python par.py runs/
 - **Training:** PPO in PyTorch 2.16.0 on the processor, 2048 robots at once, about 12,000 decisions per second, 20 to 60 minutes per run.
 - **The network** runs 50 times per second. Inputs: body tilt, turn rate and speed, the command, joint angles and speeds, its last output, step heights around the feet. Outputs: 12 joint targets.
 - **World:** steps from 0 to 19 cm, higher only after the robot manages the lower ones; half of the robots on long stairs of 30 steps. Friction, masses, step sizes, motor delay, pushes and position errors vary.
-- **Command:** 0.4 m/s up, 0.3 m/s down, slower over the last stretch; the robot stops 15 cm behind the goal so that no foot stays on the last edge.
+- **Command:** 0.4 m/s in both directions, slower over the last stretch; the robot stops 15 cm behind the goal so that no foot stays on the last edge.
 - **Reward:** forward speed, new steps reached and staying up; minus tilt speed, vertical speed, body acceleration, changes of the command, foot slip and torque; for the climb also feet pressed against the front of a step, for the way down shins touching one. There is no water in the training: a calm body stands in for it, with 0.5 kg at the hand in two thirds of the robots.
 - **In Simulink:** a controller of its own that uses the detected stairs, with one network for the climb and one for the way down. It takes over after the arm has unfolded. The cup follows the smoothed real body path, because the learned legs do not follow a planned one.
 
@@ -46,8 +46,12 @@ With the cup, estimated state and sensor noise. The water may rise 20 mm.
 | | Speed | On top / at the bottom | Spilled | Water, median / worst |
 |---|---|---|---|---|
 | Climb | 0.4 m/s | 48 | 0 | 3.1 / 5.6 mm |
-| Way down backward | 0.3 m/s | 48 | 0 | 2.2 / 4.8 mm |
-| Way down, too fast | 0.4 m/s | 48 | 0 | 2.6 / 16.7 mm |
+| Way down backward | 0.4 m/s | 48 | 0 | 2.3 / 6.4 mm |
+| Way down, too fast | 0.5 m/s | 48 | 2 | 6.4 / over 20 mm |
+| Climb, friction 0.3 / risers of 19 cm | 0.4 m/s | 48 each | 0 | 3.2 / 4.1 and 3.6 / 6.7 mm |
+| Way down, friction 0.3 / risers of 19 cm | 0.4 m/s | 48 each | 0 | 2.9 / 8.0 and 2.5 / 3.8 mm |
+| Climb, side push of 200 N for 0.2 s | 0.4 m/s | 48 | 7 | 14.5 / over 20 mm |
+| Way down, the same push | 0.4 m/s | 48 | 0 | 13.9 / 15.4 mm |
 
 **Simscape**, single flights to confirm, all without a fall or spill:
 
@@ -56,17 +60,24 @@ With the cup, estimated state and sensor noise. The water may rise 20 mm.
 | Climb seed 2, 0.2 m/s, sixth network, before and after the accelerometer fix | 12.3 and 3.3 mm |
 | Climb seed 2, 0.4 m/s, network in use | 3.6 mm (MuJoCo 3.1), stops at 3.19 m (MuJoCo 3.17) |
 | From the top landing: down, hand-over to controller W, back to the pedestal, cup being put down (seed 0, fifth way-down network, 0.2 m/s, before the fix) | 17.9 mm at the hand-over |
-| The same with the network in use, 0.3 m/s, after the fix | 2.6 mm |
+| The same after the fix, sixth network, 0.3 m/s | 2.6 mm |
+| The same with the network in use, 0.4 m/s, seeds 0, 1 and 2, after the correction of the hand-over below | 3.3, 6.1 and 2.2 mm |
+| Full mission, seed 0: scan, pick-up, stairs, put-down, table tennis (10 of 10 balls), done after 120 s; controller W 165 s | 11.8 mm |
+| The same up to the put-down, with the cup estimate also active for a cup that was picked up | 4.1 mm; controller W 4.7 mm |
 | Controller W, climb seed 1, before and after the fix | 7.6 and 3.6 mm |
+| Controller W, climb seed 2 (the learned legs: 3.6 mm) | 3.5 mm |
 
 **Earlier flights at 0.2 m/s, before the accelerometer fix** (older networks): climb seeds 1 to 8 at most 12.3 mm; way down seeds 0 to 3 at most 10.7 mm, shins 0 to 9 mm into a step edge; scan, pick-up, climb and way down in one flight, seeds 0, 1 and 3, 17.0, 11.5 and 18.4 mm.
 
-**Against controller W:** the climb of W runs at 0.13 m/s, the learned one now at 0.4 m/s. With the fixed accelerometer both keep the water at 3.6 mm, but that is one flight each on different seeds; a comparison on the same seeds has not been flown yet.
+**Against controller W:** the climb of W runs at 0.13 m/s, the learned one now at 0.4 m/s. With the fixed accelerometer both keep the water equally calm on the same climb (seed 2: 3.5 and 3.6 mm). More seeds have not been compared.
 
 ## Found on the way
 
 - **State estimate:** a lightly loaded front foot slid 3 cm on a step, the estimator took that for a turn of the robot, jumped 8 cm, and the cup spilled (27.6 mm). Fix (`E.foot_rw_light`): lightly loaded feet count less. On the recorded flight the wrong turn drops from 5.2 to 0.9 deg, and three recorded missions of W stay about the same.
 - **Water damping of the arm hardly worked, for every controller.** The arm moves the cup against the estimated swing of the water. The simulated cup accelerometer gave one value every 2 ms, jolts of the hand between the samples corrupted it, and the estimated swing had little to do with the true one (correlation about 0; 0.4 in a flight of W). With the mean over each sample it is 0.94 to 0.99. Found because MuJoCo gave 3 mm of water rise where Simscape gave 8 to 12.
+- **Hand-over to controller W:** W's step function runs along while the learned legs walk, and kept the foot positions of its own last stance. At the switch it started from those: one leg aimed 0.76 rad off, two legs taken as unloaded, a fall 1.3 s later (seed 0; an earlier flight with 0.48 rad just held). Its memory is now started anew until the switch (`buildControlW`).
+- **Put-down:** the arm kept following the walking cup path of the learned legs, and the mission waited forever with the cup in the hand. After the hand-over the cup now moves over to the planner's path within 3 s; the walk back to the pedestal gets calmer too (14 to 4 mm).
+- **Water damping in the mission, every controller:** the cup estimate was active only when a test started with the cup in the hand, never after a pick-up. Found because the same climb gave 11.8 mm in the mission and 3 to 6 mm in MuJoCo.
 - **Position errors have to be in the training.** Without them the policy fell in Simscape on estimated state.
 - **Shins:** Simscape does not notice shins in the steps; MuJoCo does. Always check `metrics.shinContact`.
 - **Mission at the top:** the chart waited forever for all four feet while one was just off the ground. With the learned legs three feet and standing still are enough.
@@ -88,7 +99,7 @@ MuJoCo has no controller W, so it cannot show the hand-over, the scan or the mis
 
 ## Not finished
 
-- Full mission with the learned legs, from the scan to table tennis: not flown to the end yet.
-- Comparison with controller W on the same randomised stairs with the fixed accelerometer.
-- Way down at 0.4 m/s: no spill in 48, but up to 16.7 mm.
+- Full mission on more than one seed.
+- Comparison with controller W on more than one seed.
+- A 200 N side push on the climb spills the cup in 7 of 48 (no falls). Two more hours of training with stronger pushes gave 1 and 5 of 48, but single spills without a push and rougher climbs, so they were not adopted. The push gives the body about 0.5 m/s in 0.2 s, which by itself swings the water by roughly 14 to 17 mm; the arm would have to absorb it, not the legs.
 - `cupsim.py` replays the errors of the state filter; it cannot show an error that the motion itself causes, such as the sliding foot above.

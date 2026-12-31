@@ -5,7 +5,7 @@ from build import build, idx, JN, LEGS, TMAX
 FEET = ['FR_foot', 'FL_foot', 'RR_foot', 'RL_foot']
 QS = np.array([0, .8, -1.5] * 4); QA = np.array([0., .6, -1.2, .6, 0, 0]); QC = np.array([0.09, 1.88, -1.52, 0.18, -0.08, 0.04]); STEADY = float(os.environ.get('STEADY', 1))     # standing legs, folded arm
 RISERS = np.array([0, .02, .05, .08, .11, .14, .17, .19]); TREAD = .28; NB = 30; X0 = 1.0; TOP = 1.5; NSUB = 5; DT = .004
-WALL, SLIP = float(os.environ.get('WALL', 0)), float(os.environ.get('SLIP', .1)); SHIN = float(os.environ.get('SHIN', 1)); VLO, VHI = float(os.environ.get('VLO', .1)), float(os.environ.get('VHI', .4)); BACK = os.environ.get('BACK') == '1'            # learn the way down: the same stairs, walking backward from the top landing
+KICK = float(os.environ.get('KICK', 1)); WALL, SLIP = float(os.environ.get('WALL', 0)), float(os.environ.get('SLIP', .1)); SHIN = float(os.environ.get('SHIN', 1)); VLO, VHI = float(os.environ.get('VLO', .1)), float(os.environ.get('VHI', .4)); BACK = os.environ.get('BACK') == '1'            # learn the way down: the same stairs, walking backward from the top landing
 GX = np.linspace(-.9, .6, 16) if BACK else np.linspace(-.6, .9, 16); GY = np.array([-.25, 0, .25])                     # height samples in the body's heading frame
 
 class Pool:
@@ -73,7 +73,7 @@ class Env:
         return o.astype(np.float32)
     def step(s, a):
         s.act1 = s.act; s.act = np.clip(a, -4, 4); u = QS + .25 * s.act; u0 = QS + .25 * s.act1; U = np.where((np.arange(NSUB) < s.lag[:, None])[:, :, None], u0[:, None], u[:, None])     # late commands: 0 to 8 ms
-        k = np.where(s.r.random(s.n) < s.kick)[0]; s.st[np.ix_(k, 1 + s.nq + np.arange(6))] += s.r.normal(size=(len(k), 6)) * [.3, .3, .1, .3, .3, .2]      # a push about every 5 s
+        k = np.where(s.r.random(s.n) < s.kick)[0]; s.st[np.ix_(k, 1 + s.nq + np.arange(6))] += s.r.normal(size=(len(k), 6)) * [.3, .3 * KICK, .1, .3 * KICK, .3, .2]      # a push about every 5 s
         x, y = s.ro.rollout([s.p.models[k] for k in s.mi], s.data, s.st, U); s.st = x[:, -1].copy(); y = y[:, -1]
         q, v = s.split(); qt = q[:, 3:7]; dt = NSUB * DT; fp = y[:, :12].reshape(-1, 4, 3); fv = y[:, 12:24].reshape(-1, 4, 3); ff = y[:, 24:28]; tau = y[:, 28:40]; shin = y[:, 40:44] > 1
         g = qrot_inv(qt, np.tile([0, 0, -1.], (s.n, 1))); vb = qrot_inv(qt, v[:, :3]); acc = (v[:, :6] - s.v1) / dt; s.v1 = v[:, :6].copy(); con = ff > 5
