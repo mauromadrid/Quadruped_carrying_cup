@@ -31,7 +31,7 @@ The planner picks each foothold from the measured stairs. A model predictive con
 
 ## The cup
 
-A waiter tilts a tray into the turn instead of holding it level. The robot does the same: the planner tilts the cup to line up with gravity plus the planned acceleration. The hand also moves to damp the water's estimated motion. No sensor sees the water, so an observer estimates it from an IMU at the cup. On 30 December we found that foot impacts corrupt the simulated accelerometer at the cup, so this damping has added little in the results so far. A fix is being tested.
+A waiter tilts a tray into the turn instead of holding it level. The robot does the same: the planner tilts the cup to line up with gravity plus the planned acceleration. The hand also moves to damp the water's estimated motion. No sensor sees the water, so an observer estimates it from an IMU at the cup. Until 31 December this damping hardly worked, for two reasons: jolts at the hand corrupted the simulated accelerometer, and the observer ignored a cup that the robot had picked up itself. With both fixed, the water rose 4.7 instead of 9.6 mm in a repeated mission (seed 0).
 
 ## Table tennis
 
@@ -73,9 +73,22 @@ After the descent the robot puts the cup back on its pedestal, picks up the padd
 
 **Planned:** scanning again when the map is poor, and slowing down when the cup is close to spilling.
 
-## Learned legs on the stairs (in progress)
+## Learned legs on the stairs
 
-A network trained in MuJoCo moves the leg joints on the stairs, while the arm keeps the cup controller. It is compared with our main controller on the same stairs; the mission stays with the main controller. [Status and first numbers](design/rl-stairs.md). The correction of the cup's path by a small policy, planned at first, has not been started.
+Two networks trained in MuJoCo, one for the climb and one for the way down, move the leg joints on the stairs. The arm keeps the cup controller, and the main controller takes the legs back after the stairs. This is a selectable controller (`L`); the mission uses the main controller (`W`) by default.
+
+With the cup, 20 mm of water rise would spill. Each MuJoCo test is 48 runs with varied stairs, friction, masses and motors:
+
+| Test in MuJoCo, 0.4 m/s | Falls | Spills | Largest water rise |
+|---|---|---|---|
+| Climb | 0 | 0 | 5.6 mm |
+| Way down, backward | 0 | 0 | 6.4 mm |
+| Climb with a 200 N side push | 0 | 7 | over 20 mm |
+| Way down with the same push | 0 | 0 | 15.4 mm |
+
+In Simscape the learned legs have flown one full mission (seed 0): 10 of 10 balls returned, done after 120 s, against 165 s with the main controller. The water rose 11.8 mm in that flight. After a later fix of the water damping, the mission was flown again only until the cup was put down, and the water rose 4.1 mm. The main controller had 4.7 mm.
+
+On the same climb (seed 2) both controllers keep the water equally calm, at 3.5 and 3.6 mm, but the main controller climbs at 0.13 m/s. More seeds have not been compared. [Training and all numbers](design/rl-stairs.md). The correction of the cup's path by a small policy, planned at first, has not been started.
 
 ## Keeping a model of this size manageable
 

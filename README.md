@@ -33,7 +33,7 @@ A cup of water shows how well that works. The water sloshes about three times pe
 | Get pushed sideways on the stairs, without the cup | Stays up in 21 of 21 (200 N climbing, 300 N descending) | 21 |
 | Return table tennis balls | 200 of 200 at 4 to 6 m/s | 20 randomised |
 | Return wide, fast and spinning balls | 15 of 20 | 2 randomised |
-| Everything in one mission, with table tennis | 3 of 3, returning 30 of 30 balls | 3, latest versions |
+| Everything in one mission, with table tennis | 3 of 3, returning 30 of 30 balls | 3, on 29 December |
 
 "Randomised" means different friction, step sizes, cup weight, starting position and sensor noise in every run. The scan was measured with the exact robot state, all other rows with the estimated one.
 
@@ -58,7 +58,7 @@ flowchart LR
 
 [The full tour, with diagrams](docs/how-it-works.md)
 
-**In progress: legs that learn.** We are training a neural network with reinforcement learning to climb the same stairs, to compare it with the controller above. In first tests it climbs about 50 % faster but shakes the water more. [Status and numbers](docs/design/rl-stairs.md)
+**New: legs that learn.** Two neural networks, trained with reinforcement learning in the MuJoCo simulator, can take over the legs on the stairs. They climb with the cup at 0.4 m/s, three times as fast as the controller above. In MuJoCo, on varied stairs, all 48 robots made it each way without a fall or a spill. In Simscape they have completed one full mission, in 120 s instead of 165 s. Strong side pushes on the climb can still spill the water, and a comparison over many runs is still to come. [Training and results](docs/design/rl-stairs.md)
 
 ## How MATLAB and Simulink were used
 
@@ -69,7 +69,7 @@ flowchart LR
 | **Stateflow** | Runs the mission, from the scan to the last ball |
 | **Model Predictive Control Toolbox** | Solver for the foot forces, now the backup for our own faster one |
 | **Robotics System Toolbox** | Robot masses and gravity, and a check of our own kinematics |
-| **MATLAB unit tests** | 369 passing tests on 29 December, from single formulas to the full robot model |
+| **MATLAB unit tests** | 383 passing tests on 31 December, from single formulas to the full robot model |
 | **Simulink Agentic Toolkit, MATLAB MCP Server** | Let the AI agent run MATLAB and inspect the models |
 
 **Worth opening:** the [predictive controller](models/control/srbdMpc.m) and its [fast solver](models/control/footForceQp.m), the [state estimator](models/estimation/ekfStep.m), the [stair detection](models/perception/stairFit.m), and the [paddle swing calculation](models/planning/strikeSolve.m).
