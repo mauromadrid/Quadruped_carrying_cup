@@ -11,6 +11,7 @@ Each row is one loop: Claude Code found a problem in the simulation results, cha
 | Knees of standing legs reached their limit under pushes | Found that the position controller overrode the MPC, and taught both to respect the leg's length | 8 of 8 flights | 0 of 8 |
 | One pushed climb kept falling | Repeated it from slightly shifted starts and found feet landing past the side edge of the stairs | 3 of 8 fall | 0 of 8 fall |
 | Returned balls landed far from the aim point | Recomputed 24 returns with one input at a time set to its true value, found the spin estimate to blame, and replaced the spin network with a fit of the flight physics | 29 cm (median) | 13 cm |
+| The arm's damping of the water hardly worked | Noticed that a second simulator, MuJoCo, showed calmer water than Simscape, and found two causes: jolts at the hand corrupted the cup's simulated accelerometer, and the estimate ignored a cup the robot had picked up itself | Water rose 9.6 mm in a mission (seed 0) | 4.7 mm |
 | After the mission the robot misjudged its place at the table | Corrected it from the table's outline in the lidar | Ball predicted up to 93 mm off (seed 2) | 25 mm |
 
 The first row is why every result here is tied to a metric: the simulation did not model contact between shins and stairs, so the numbers looked perfect until the agent drew the picture.

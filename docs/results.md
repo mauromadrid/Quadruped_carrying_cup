@@ -10,6 +10,8 @@ The short version is in the [README](../README.md#results). This page has every 
 
 These were measured while the controller was being developed, each with the version of its date. The final runs will repeat them with one frozen version. "True state" means the controller received the simulator's exact robot state; "estimated" means it used our state estimator on noisy sensors.
 
+All of them are from before the water damping was fixed on 31 December. Since then the mission has been flown again on seed 0 only, with a spill margin of 0.77. The learned legs have [their own results](how-it-works.md#learned-legs-on-the-stairs).
+
 | Test | Runs | State | Result | Date |
 |---|---|---|---|---|
 | 360-degree scan, flat ground | 1 | True | 95.4 % of the 0.5 to 4 m ring, 93.5 % close to the robot, 5.0 s | 12 Dec |
@@ -37,7 +39,7 @@ In the 21 missions of 27 December, 9 runs reach the Should level for the spill m
 
 ## Controller comparison [TO COME]
 
-Three controllers on the same 20 seeds, on estimated state: **D** (simple baseline), **W** (our main controller) and **W+RL** (with the learned cup correction). The table will report stair and cup success, spill margin, water motion, foot slip, peak torque, time per step and computing time. The baseline needs a repair first.
+Three controllers on the same 20 seeds, on estimated state: **D** (simple baseline), **W** (our main controller) and **L** (learned legs on the stairs). The table will report stair and cup success, spill margin, water motion, foot slip, peak torque, time per step and computing time. The baseline needs a repair first.
 
 ## Limitations
 
