@@ -27,17 +27,18 @@ if strcmp(cfg.plant, 'SIM')
     blk = [model '/Plant/SIM'];
     in = in.setBlockParameter(blk, 'SimulationMode', cfg.plantMode);
     in = in.setBlockParameter(blk, 'ParameterArgumentValues', struct('RT', 'PLANT_RT'));
-    in = in.setVariable('PLANT_RT', plantRun(scn, cfg.cupHeld, cfg.stopOnFall, struct('paddle', cfg.paddleHeld, 'ball_t0', cfg.ballDrop), struct('on', cfg.noise, 'seed', cfg.seed), isfield(cfg, 'cupPick') && cfg.cupPick), 'Workspace', model);
+    in = in.setVariable('PLANT_RT', plantRun(scn, cfg.cupHeld, cfg.stopOnFall, struct('paddle', cfg.paddleHeld, 'ball_t0', cfg.ballDrop, 'slip', cfg.paddleSlip), struct('on', cfg.noise, 'seed', cfg.seed), isfield(cfg, 'cupPick') && cfg.cupPick), 'Workspace', model);
 end
 if strcmp(cfg.stateSource, 'EKF')
     % the estimator's world frame is the start pose, as on the robot
     in = in.setBlockParameter([model '/StateSource/EKF'], 'ParameterArgumentValues', struct('RT', 'EST_RT'));
     in = in.setVariable('EST_RT', struct('pose0', scn.start_pose(:)' + cfg.estErr), 'Workspace', model);
 end
-if strcmp(cfg.mission, 'REAL') && (strcmp(cfg.controller, 'L') || strcmp(cfg.missionStart, 'TOP'))
+if strcmp(cfg.mission, 'REAL') && (strcmp(cfg.controller, 'L') || ~strcmp(cfg.missionStart, 'STAND'))
     P = missionParams();
     P.learned = double(strcmp(cfg.controller, 'L'));         % the policy walks up and down the stairs
     P.start_at_top = double(strcmp(cfg.missionStart, 'TOP'));
+    P.start_at_paddle = double(strcmp(cfg.missionStart, 'PADDLE'));
     load_system('mission');
     in = in.setVariable('P', P, 'Workspace', 'mission');
 end

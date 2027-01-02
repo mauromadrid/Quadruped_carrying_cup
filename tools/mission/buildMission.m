@@ -14,7 +14,7 @@ mdl = 'mission';
 add_block('simulink/Sources/Digital Clock', [mdl '/clock'], 'Position', [200 10 240 30], 'SampleTime', 'TS_PLAN');
 % --- reduce the inputs -----------------------------------------------------
 addMatlabFunction(mdl, 'Inputs', [300 40 420 200], ...
-    {'function [z, conf, dist, healthy, dApp, seen, grip, lift, stairs, atTop, atBot, vHand, onFeet, held, dRet, dPlay, ePlay, noBall] = fcn(est, map, diag, obj, st, track)', ...
+    {'function [z, conf, dist, healthy, dApp, seen, grip, lift, stairs, atTop, atBot, vHand, onFeet, held, dRet, dPlay, ePlay, noBall, hasPad] = fcn(est, map, diag, obj, st, track)', ...
      'persistent nb', ...
      'if isempty(nb), nb = 0; end', ...
      'if track, nb = 0; else, nb = nb + 0.02; end      % TS_PLAN', ...
@@ -38,7 +38,8 @@ addMatlabFunction(mdl, 'Inputs', [300 40 420 200], ...
      'atBot = double(still && norm(est.p_WB(1:2) - P.goal_bottom(1:2)) < tol);', ...
      'vHand = norm(est.twist_tcp(1:3));', ...
      'onFeet = double(all(est.contact));', ...
-     'held = double(est.held_object == ObjectId.CUP);'}, ...
+     'held = double(est.held_object == ObjectId.CUP);', ...
+     'hasPad = double(est.held_object ~= ObjectId.NONE && est.p_tcp(3) > P.pad_up);     % weighed after the lift (heldCup)'}, ...
     {'est', 'Bus: RobotStateBus'; 'map', 'Bus: ElevationMapBus'; 'diag', 'Bus: ControlDiagBus'; 'obj', 'Bus: ObjectPosesBus'; 'st', 'Bus: StairModelBus'; 'track', 'boolean'}, 'TS_PLAN', {'P'});
 src = {'est', 'map', 'diag', 'objects', 'stairs', 'ball'};
 for i = 1:6
@@ -74,7 +75,7 @@ ch = sfroot().find('-isa', 'Stateflow.Chart', 'Path', [mdl '/MissionChart']);
 ch.ActionLanguage = 'MATLAB';
 ch.ChartUpdate = 'DISCRETE';
 ch.SampleTime = 'TS_PLAN';
-names = {'z', 'conf', 'dist', 'healthy', 'dApp', 'seen', 'grip', 'lift', 'stairs', 'atTop', 'atBot', 'vHand', 'onFeet', 'held', 'dRet', 'dPlay', 'ePlay', 'noBall'};
+names = {'z', 'conf', 'dist', 'healthy', 'dApp', 'seen', 'grip', 'lift', 'stairs', 'atTop', 'atBot', 'vHand', 'onFeet', 'held', 'dRet', 'dPlay', 'ePlay', 'noBall', 'hasPad'};
 for i = 1:numel(names)
     d = Stateflow.Data(ch); d.Name = names{i}; d.Scope = 'Input';
 end
@@ -115,7 +116,8 @@ t = Stateflow.Transition(ch); t.Destination = st.AT_TOP; t.DestinationOClock = 0
 t.SourceEndpoint = t.DestinationEndpoint - [0 30]; t.MidPoint = t.DestinationEndpoint - [0 15];
 t.LabelString = '[P.start_at_top > 0.5]';
 scanDone = '(after(P.t_scan_min, sec) && (conf >= P.map_conf_ok || after(P.t_scan_max, sec)))';
-tr = {'STAND', 'SCAN', '[after(P.t_stand, sec) && z > P.h_ok]'
+tr = {'STAND', 'PICK_PADDLE', '[P.start_at_paddle > 0.5 && after(P.t_stand, sec) && z > P.h_ok]'
+      'STAND', 'SCAN', '[after(P.t_stand, sec) && z > P.h_ok]'
       'SCAN',  'APPROACH_PEDESTAL', ['[stairs > 0.5 && ' scanDone ']']
       'SCAN',  'WALK', ['[' scanDone ']']
       'WALK',  'DONE', '[dist < P.goal_tol]'
@@ -137,7 +139,8 @@ tr = {'STAND', 'SCAN', '[after(P.t_stand, sec) && z > P.h_ok]'
       'RETURN_CUP', 'PLACE', '[dRet < P.return_tol && onFeet > 0.5 && after(P.t_settle, sec)]'
       'RETURN_CUP', 'FAILED', '[healthy < 0.5]'
       'PLACE', 'PICK_PADDLE', '[P.game > 0.5 && grip > P.grip_open && after(P.t_place_min, sec)]'
-      'PICK_PADDLE', 'TO_TABLE', '[grip < P.grip_closed && vHand < P.v_still && after(P.t_paddle_min, sec)]'
+      'PICK_PADDLE', 'TO_TABLE', '[grip < P.grip_closed && hasPad > 0.5 && vHand < P.v_still && after(P.t_paddle_min, sec)]'
+      'PICK_PADDLE', 'DONE', '[after(P.t_paddle_max, sec)]'
       'PICK_PADDLE', 'FAILED', '[healthy < 0.5]'
       'TO_TABLE', 'PLAY', '[dPlay < P.play_tol && ePlay < P.play_yaw && onFeet > 0.5 && after(P.t_settle, sec)]'
       'TO_TABLE', 'FAILED', '[healthy < 0.5]'

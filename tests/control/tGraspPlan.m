@@ -52,6 +52,22 @@ classdef tGraspPlan < matlab.unittest.TestCase
             end
         end
 
+        function thePaddleCountsWhateverItWeighs(tc)
+            % graspPad: any load in the hand is the paddle (the cup stands on its pedestal); empty: try again
+            K = planningParams(); G = K.graspPad; pad = G.prior + [0.02; -0.02; 0];
+            for what = [ObjectId.NONE ObjectId.PADDLE ObjectId.CUP]
+                est = struct('p_WB', [-0.12; 0; 0.55], 'q_WB', [1; 0; 0; 0], 'p_tcp', [0.5; 0; 0.6], 'q_tcp', [1; 0; 0; 0], 'gripper_q', 0.8, 'held_object', what);
+                obj = struct('p', [pad zeros(3, 2)], 'q', repmat([1; 0; 0; 0], 1, 3), 'seen', [true; false; false], 'confidence', [1; 0; 0]);
+                g = graspPlanInit(); ee = K.tpl.ee; n = 0; was = 0;
+                for t = 0:G.dt:45
+                    [ee, g] = graspPlan(g, t, est, obj, G, ee);
+                    if g.phase == 3 && was ~= 3, n = n + 1; tc.verifyEqual(ee.p, pad, 'AbsTol', 1e-9, 'where the camera sees it'); end
+                    was = g.phase; est.gripper_q = 0.8 * (g.phase < 3);
+                end
+                tc.verifyEqual([n g.phase], [1 + 2 * (what == ObjectId.NONE), 6 - 2 * (what == ObjectId.NONE)]);
+            end
+        end
+
         function armKeepsUpWithTheCupInTheHand(tc)
             % carrying the cup from the pedestal (phase 5), the joint command follows every
             % 50 Hz sample of the path at once and keeps its speed; with an empty hand (phase 0)

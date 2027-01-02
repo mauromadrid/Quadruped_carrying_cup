@@ -177,10 +177,9 @@ P.grasp = struct('n_try', 3, 't_check', 0.5, 't_fresh', 1.5, 'regrip', 0.05, 'pr
     'd_look', 0.22, 'h_look', 0.16, 'wrist', p.sensors.wrist.xyz, 't_look', 2.5, ...
     'd_pre', 0.10, 'h_pre', 0.10, 't_pre', 2.0, 't_in', 1.5, 'closed', p.cup.grip_closed, ...
     't_close', 0.4, 'lift', 0.06, 't_lift', 1.5, 'home', A.carry.home, 't_move', 4.0, 'dt', P.dt);
-P.grasp.check = true;
-% the paddle from its stand (PICK_PADDLE): the same path to a known place, no search
-P.pad_stand = p.paddle.stand(1:3)' - [0; 0; P.r_foot];     % height above the foot sphere centres
-P.graspPad = P.grasp; P.graspPad.check = false; P.graspPad.prior = p.paddle.stand(1:3)';
+P.grasp.any = false;                                       % only the cup counts as held
+% the paddle from its stand (PICK_PADDLE): the same search, path and check; any load in the hand counts (the cup is on its pedestal)
+P.graspPad = P.grasp; P.graspPad.any = true; P.graspPad.prior = p.paddle.stand(1:3)';
 % put the cup back where it was picked up (placePlan.m)
 P.place = struct('h_above', 0.08, 'gap', 0, 'tol', 0.015, 'd_back', 0.12, 'h_up', 0.10, 'open', 0.5, 't_open', 0.3, ...
     't_above', 4.0, 't_down', 2.5, 't_rest', 0.8, 't_back', 2.0, 't_up', 1.5, 'dt', P.dt);

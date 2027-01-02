@@ -45,7 +45,8 @@ E.cup.zeta = 0.02;                           % ASSUMED, same nominal value as th
 % cup in the hand, from the arm torques (heldCup.m). Replay of the missions: 0.03 to 0.05 kg with an empty
 % hand at rest (up to 0.15 walking), 0.42 to 0.61 kg with the cup (at least 0.16 walking)
 E.held = struct('com', p.robot.tcp_offset(:) + [0; 0; p.cup.height / 2 - 0.03], 'closed', p.cup.grip_closed, ...
-    'tau', 0.5, 'm_on', 0.25, 'm_off', 0.12, 'den_min', 1);   % com m (as armTaskParams C.pay_com), tau s, m_* kg
+    'tau', 0.5, 'm_on', 0.25, 'm_off', 0.12, 'den_min', 1, ...   % com m (as armTaskParams C.pay_com), tau s, m_* kg
+    'pad', [0.13 0.32], 'pad_off', 0.08, 'tau_v', 0.1, 'v_still', 0.03, 't_closed', 1.0, 't_still', 0.3);   % kg, m/s, s: paddle. Final missions, after the lift: 0.16 to 0.28 with it, at most 0.09 without
 E.fix_n = 500;                               % steps (1 s) over which a correction at the table is spread (poseFix)
 % outputs
 W = controlWParams();

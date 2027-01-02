@@ -41,15 +41,25 @@ classdef tCupPick < matlab.unittest.TestCase
 
         function paddleLatchesOnItsStandOnly(tc)
             P = plantParams(); P.pick = true;
-            h = P.pad_stand(1:3)';
-            g.state = struct('p_tcp', h + [0.02; 0; 0], 'q_tcp', [1; 0; 0; 0], 'gripper_q', 0.8);
+            h = P.pad_stand(1:3)'; y = P.pad_stand(4);
+            g.state = struct('p_tcp', h + [0.02; 0; 0], 'q_tcp', [cos(y / 2); 0; 0; sin(y / 2)], 'gripper_q', 0.8);
             tc.verifyFalse(plantPaddleObject(false, g, P), 'gripper open');
             g.state.gripper_q = 0;
             tc.verifyTrue(plantPaddleObject(false, g, P));
             g.state.p_tcp = h + [0.04; 0; 0];
             tc.verifyFalse(plantPaddleObject(false, g, P), 'beside the handle');
             tc.verifyTrue(plantPaddleObject(true, g, P), 'stays in the hand');
-            P.pick = false; g.state.p_tcp = h;
+            g.state.p_tcp = h; g.state.q_tcp = [cos(y / 2 + 0.2); 0; 0; sin(y / 2 + 0.2)];
+            tc.verifyFalse(plantPaddleObject(false, g, P), 'hand across the handle');
+            g.state.q_tcp = [cos(y / 2); 0; 0; sin(y / 2)];
+            P.pad_slip = 1; lat = false; n = [0; 0]; got = zeros(1, 4);          % slips once: held at the second closing
+            for k = 1:4
+                g.state.gripper_q = 0.8 * mod(k, 2);
+                for j = 1:5, [lat, n] = plantPaddleObject(lat, g, P, n); end
+                got(k) = lat;
+            end
+            tc.verifyEqual(got, [0 0 0 1]);
+            P.pick = false;
             tc.verifyFalse(plantPaddleObject(false, g, P), 'runs without a pick-up');
         end
 

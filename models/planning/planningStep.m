@@ -1003,9 +1003,9 @@ if mission.ee_task == EeTask.GRASP && mission.mode == MissionMode.PLACE
     [ee, s.place] = placePlan(s.place, t, ep, s.spot, P.place, ee);
     s.grasp.init = false;
 elseif mission.ee_task == EeTask.GRASP && mission.mode == MissionMode.PICK_PADDLE && nargin > 7
-    ob = objects;                                  % known place, height from the feet (no drift)
-    ob.p(:, 1) = [P.pad_stand(1:2); P.pad_stand(3) + mean(est.p_feet(3, :))];
-    ob.seen(1) = true;
+    ob = objects;                                  % the paddle as the wrist camera sees it (paddleFind)
+    ob.p(:, 1) = objects.p(:, 2);
+    ob.seen(1) = objects.seen(2);
     [ee, s.grasp] = graspPlan(s.grasp, t, est, ob, P.graspPad, ee);
     s.place.init = false;
 elseif mission.ee_task == EeTask.GRASP && nargin > 7

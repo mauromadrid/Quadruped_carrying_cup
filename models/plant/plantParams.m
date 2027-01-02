@@ -110,6 +110,7 @@ P.cup.grip_tol = p.cup.grip_tol;
 P.cup.grip_ang = p.cup.grip_ang;
 P.cup.grip_closed = p.cup.grip_closed;
 P.pad_stand = p.paddle.stand; P.pad_tol = p.paddle.grip_tol;     % paddle on its stand (plantPaddleObject)
+P.pad_slip = 0;                                    % per run (plantRun fun.slip)
 P.cup.grip_open = p.cup.grip_open; P.cup.place_drop = p.cup.place_drop; P.cup.place_in = p.cup.place_in; P.cup.place_ang = p.cup.place_ang;
 P.cup.w_acc = 2 * pi * 30;                         % rad/s, low-pass on the hand acceleration in the cup's inertial force
 P.wrist = p.sensors.wrist;

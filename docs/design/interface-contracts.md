@@ -302,7 +302,7 @@ Contains a full `RobotStateBus` (`state`) and a full true `CupStateBus` (`cup`),
 | `landing_z` | double [2] | m | Bottom and top landing heights |
 | `confidence` | double | 0-1 | |
 
-`ObjectPosesBus` (10 Hz): `p` double [3x3] m W, `q` double [4x3], `seen` boolean [3], `confidence` double [3], in `ObjectId` order (cup, paddle, pedestal). Grasp frames come from fixed object models in `params.objects`.
+`ObjectPosesBus` (10 Hz): `p` double [3x3] m W, `q` double [4x3], `seen` boolean [3], `confidence` double [3], in `ObjectId` order (cup, paddle, pedestal). Grasp frames come from fixed object models in `params.objects`. Slots 1 and 3 come from `cupFind`, slot 2 from `paddleFind` (since 1 January 2027).
 
 `BallStateBus` (100 Hz, ball EKF with a drag model)
 | Element | Type, size | Unit | Description |

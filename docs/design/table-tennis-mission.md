@@ -12,7 +12,7 @@ Status 2026-12-30: built, flown and committed (`68e5d3f`). The place in the miss
 |---|---|---|
 | APPROACH_PEDESTAL | Back to x = -0.12 m with the cup. Closer (0.16 m, where the descent ends) arm joint 4 met its stop 7 cm above the spot and the cup was dropped | Within 4 cm, all feet down, 2 s |
 | PLACE | `placePlan`: over the spot of the pick-up, down, let go, back. Its height is kept relative to the feet, because the estimated height drifts 15 to 22 mm in a mission. The arm stays in CARRY_CUP until the cup stands (with GRASP the body's last step spilled it) and never opens more than 15 mm from the spot | Gripper open, 12 s |
-| PICK_PADDLE | `graspPlan` to the paddle's stand at (0.25, -0.75), handle 0.80 m high: a known place, no camera search, not weighed | Gripper closed, hand at rest, 13 s |
+| PICK_PADDLE | `graspPlan` to the paddle's stand at (0.25, -0.75), handle 0.80 m high. The wrist camera finds blade and handle near that place (`paddleFind`), the arm torques tell whether the paddle is in the hand (`heldCup`), up to three tries | Paddle weighed in the hand, about 13 s. Without it after 50 s: DONE |
 | WALK | Trot turn by 180 degrees to `params.table.frame` (-0.4, 0), back to the stairs | Within 5 cm and 0.05 rad |
 | TABLE_TENNIS | Correct the place from the table's outline in the lidar (`tableFix`, 2 s), stand and return the balls (`returnPlan`) | No moving ball for 6 s (`ballMoving`: a ball lying at the net does not count) |
 
@@ -57,5 +57,5 @@ Measured with the gripper's mesh against the pedestal. From x = 0.1 m the pose b
 ## Limits
 
 - No contact model for the arm and legs against pedestals, table, cup and paddle stand. In seeds 0 and 3, measured from the links' centre lines: paddle to cup 15 cm, legs to pedestal 11 cm. With the gripper's mesh: 9 to 14 mm to the paddle stand; 5 to 6 mm of overlap with the pedestal's top while it holds the cup there (the grip point is 3 cm above the top), so a real cup would need a higher grip. The mesh also overlaps the cup by about 35 mm when it lets go; the opening jaw was not looked at further.
-- The stand's and the table's positions are known to the mission, not measured, and not randomised.
+- The table's position is known to the mission and not randomised. The stand's is known roughly (search radius 35 cm) and not randomised; the wrist camera measures it, with an exactly known camera mounting.
 - The cup's 0.5 kg stay in the arm's feedforward while it lifts the paddle (0.15 kg); the joint control corrects it.
