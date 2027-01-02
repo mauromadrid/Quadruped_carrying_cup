@@ -8,7 +8,8 @@ Side by side, seed 0, started together, with the foot forces and joint torques: 
 
 ## In short
 
-- **L is much faster**: 5.3 s instead of 16 s up, 5.2 s instead of 26 s down, with about as many steps.
+- **L is much faster than the crawl W uses with the cup**: 5.3 s instead of 16 s up, 5.2 s instead of 26 s down, with about as many steps.
+- **That comes from the gait, not from better control.** With its own trot, W climbs the same stairs with the cup in 4.6 s and keeps every stair requirement ([below](#the-same-climb-at-the-same-pace)). At that pace L is better in two things: calmer water and about 20 % less torque squared.
 - **W keeps its limits and has reserve. L does not know most of them**, and it breaks two of our requirements: on the climb the calf joints turn up to 15 % faster than their rated speed, and in both directions some feet land too close to the edge of a step (closest: 0.1 cm up, 1.6 cm down, measured from the centre of the foot).
 - **L's climb is lopsided**: the rear right foot carries 47 % of the weight, the rear left one 17 %. W loads all four equally. L's way down is even.
 - **The split of the torque over the joints is nearly the same** for both. The calf carries about half of it or more (47 to 69 %).
@@ -78,10 +79,35 @@ On the climb L's calf joints pass the rated speed of 14 rad/s in the swing and t
 | Force per foot | 900 N in the plan, 1200 N in the optimisation | none |
 | Distance to the step edges | chosen by the planner | none; sees the step heights around it |
 
+## The same climb at the same pace
+
+Added on 1 January 2027. The comparison above sets a slow crawl against a fast gait. To separate the gait from the control, W climbed the same stairs with the cup on seeds 0 to 2 in three more gaits:
+
+- **Own trot:** the trot W already uses on stairs without the cup. Cycle 0.6 s, each foot down 58 % of the time, diagonal legs together.
+- **L's pace:** the same trot with the cycle time (0.74 s) and mean ground contact (61 %) measured on L.
+- **L's gait:** also L's foot order, and the contact time of each foot. The rear left foot is then down only 30 % of the time.
+
+| | L | W, crawl | W, own trot | W, L's pace | W, L's gait |
+|---|---|---|---|---|---|
+| Arrived without a fall or spill | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 | **0 of 3**, all fell |
+| Time for the stairs, mean (s) | 5.3 | 16.1 | 4.6 | 5.8 | |
+| Spill margin, lowest and highest | 0.78 to 0.83 | 0.77 to 0.83 | 0.60 to 0.63 | 0.07 to 0.58 | |
+| Closest foot to the edge of a step, worst (cm, at least 4) | **0.1** | 10.4 | 4.9 | 8.4 | |
+| Largest joint speed of the whole flight, worst (rated: 100 %) | **117 %** | 86 % | 88 % | **165 %** | |
+| Largest torque on the stairs, worst | 85 % | 68 % | 90 % | 91 % | |
+| Torque squared, summed, mean (1000 N²m²s) | 142 | 319 | 180 | 218 | |
+
+- **W keeps up.** Its own trot is slightly faster than L and meets every stair requirement.
+- **L's pace does not suit W.** It still climbs, but joints turn too fast and on seed 1 the water came close to the rim.
+- **W cannot walk L's gait.** With one rear foot down so little, it tips over sideways before or on the first steps. L learned to balance in it.
+- **Where L is better at equal speed:** the water stays calmer (spill margin about 0.8 against 0.6), and the motors heat less.
+
+This covers the climb only, on three seeds. W has not been tried at a trot down the stairs with the cup. The spill margins and joint speeds of L and the crawl are from the climbs of the final missions on the same seeds.
+
 ## What this does not show
 
 - Three seeds are few, and their friction is nearly the same (0.60 to 0.62). A slippery stair may change the picture, above all for L.
-- The two walk at different speeds, each at the speed it is used with. Part of the difference comes from the speed, not from the method.
+- In the tables and figures before "The same climb at the same pace", the two walk at different speeds. Much of that difference comes from the gait, not from the method.
 - Seed 0 comes from the full mission, seeds 1 and 2 from flights that start in front of the stairs or on top.
 
 ## Next for the learned legs
