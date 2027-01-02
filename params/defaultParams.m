@@ -92,9 +92,11 @@ params.pedestal = struct('pose', [0.55 -0.50 0.69 0], 'size', [0.25 0.25], ...  
     'rand_xy', 0.05, 'rand_yaw', deg2rad(15));    % pose [x y top_z yaw] W (nominal), set R spread
 params.cup.grip_tol = 0.02;                    % m
 params.cup.grip_ang = deg2rad(15);             % rad
-params.paddle.stand = [0.25 -0.75 0.80 0];      % [x y z yaw] W of the handle on its stand: beside the cup's pedestal, 0.23 rad or
+params.paddle.stand = [0.25 -0.75 0.80 -1.11];  % [x y z yaw] W of the handle on its stand, the blade pointing away from the robot: beside the cup's pedestal, 0.23 rad or
                                                % more to every arm joint stop from x = -0.12 m
 params.paddle.grip_tol = 0.03;                 % m, handle about 10 cm long (ASSUMED)
+params.paddle.handle = [0.10 0.03 0.025];      % m, length, width, height; its middle is the grip point (ASSUMED)
+params.paddle.stand_size = [0.12 0.05];        % m, width of the stand's column, its top below the handle's middle
 params.cup.grip_open = 0.30;                   % rad, past it a held cup is let go (plantCupObject)
 params.cup.place_drop = 0.010;                 % m, the cup may fall this far onto the pedestal (ASSUMED)
 params.cup.place_in = 0.008;                   % m, pushed down this far the arm still gives way (ASSUMED)

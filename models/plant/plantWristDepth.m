@@ -1,5 +1,5 @@
-function [wd, pS, RS] = plantWristDepth(g, lat, P, rn)
-%PLANTWRISTDEPTH Wrist depth image (WristDepthBus) of the floor, the pedestal and the cup.
+function [wd, pS, RS] = plantWristDepth(g, lat, P, rn, pad)
+%PLANTWRISTDEPTH Wrist depth image (WristDepthBus) of the floor, the pedestal, the cup and the paddle on its stand.
 %   Pinhole camera on the hand (P.wrist: pose in the TCP frame, fields of
 %   view), optical frame z along TCP x, x = -TCP y, y = -TCP z. Each pixel is
 %   the depth (along optical z) of the nearest of: the floor z = 0, the
@@ -7,9 +7,12 @@ function [wd, pS, RS] = plantWristDepth(g, lat, P, rn)
 %   the cup (upright cylinder, radius P.cup.outer_radius, on the pedestal;
 %   not drawn once latched, it is then in the hand). Depth noise sigma0 +
 %   sigma_r * depth, from rn (standard normal, same size); 0 = no return
-%   (beyond r_max or nearer than r_min). Stairs and the robot itself are not
+%   (beyond r_max or nearer than r_min). The paddle: a flat
+%   blade (disc) and a handle (box) on a column at P.pad_stand, not drawn once
+%   taken (pad). Stairs and the robot itself are not
 %   drawn (the camera looks sideways and down at the pedestal).
 %#codegen
+if nargin < 5, pad = false; end
 H = size(P.wd0.depth, 1); W = size(P.wd0.depth, 2);
 wd = P.wd0;
 s = g.state;
@@ -25,6 +28,8 @@ top = P.ped(3);
 zc0 = top; zc1 = top + P.cup.height;
 rc = P.cup.outer_radius;
 drawCup = ~lat;
+hp = P.pad_stand(1:2)'; zp = P.pad_stand(3); cp2 = cos(P.pad_stand(4)); sp2 = sin(P.pad_stand(4));
+bl = hp + P.paddle.offset(1) * [cp2; sp2]; hh = P.paddle.handle(:) / 2; ws = P.paddle.stand_size(1) / 2;
 D = zeros(H, W, 'single');
 for v = 1:H
     for u = 1:W
@@ -58,6 +63,21 @@ for v = 1:H
                 tt = (zc1 - pS(3)) / d(3);
                 q = pS(1:2) + tt * d(1:2) - cp;
                 if tt > 0 && q' * q <= rc^2 && tt < best, best = tt; end
+            end
+        end
+        % the paddle's stand, and the paddle on it
+        o = pS(1:2) - hp;
+        ol = [cp2 * o(1) + sp2 * o(2); -sp2 * o(1) + cp2 * o(2)];
+        dl = [cp2 * d(1) + sp2 * d(2); -sp2 * d(1) + cp2 * d(2)];
+        tt = slab([ol; pS(3)], [dl; d(3)], [-ws; -ws; 0], [ws; ws; zp - P.paddle.stand_size(2)]);
+        if tt < best, best = tt; end
+        if ~pad
+            tt = slab([ol; pS(3)], [dl; d(3)], [-hh(1); -hh(2); zp - hh(3)], [hh(1); hh(2); zp + hh(3)]);
+            if tt < best, best = tt; end
+            if abs(d(3)) > 1e-9
+                tt = (zp - pS(3)) / d(3);
+                q = pS(1:2) + tt * d(1:2) - bl;
+                if tt > 0 && q' * q <= P.paddle.radius^2 && tt < best, best = tt; end
             end
         end
         if best < inf && best >= P.wrist.r_min && best <= P.wrist.r_max

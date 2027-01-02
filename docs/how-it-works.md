@@ -69,7 +69,7 @@ stateDiagram-v2
 
 Every state from RETURN_CUP to PLAY, and NO_CUP, also goes to FAILED on a fault (not drawn).
 
-After the descent the robot puts the cup back on its pedestal, picks up the paddle, turns to the table and returns ten balls. It finds the table's outline in its lidar points and corrects its own position with it.
+After the descent the robot puts the cup back on its pedestal, picks up the paddle in the same way as the cup (wrist camera, a check from the arm torques, up to three tries), turns to the table and returns ten balls. It finds the table's outline in its lidar points and corrects its own position with it.
 
 **Planned:** scanning again when the map is poor, and slowing down when the cup is close to spilling.
 
@@ -86,9 +86,9 @@ With the cup, 20 mm of water rise would spill. Each MuJoCo test is 48 runs with 
 | Climb with a 200 N side push | 0 | 7 | over 20 mm |
 | Way down with the same push | 0 | 0 | 15.4 mm |
 
-In Simscape the learned legs have flown one full mission (seed 0): 10 of 10 balls returned, done after 120 s, against 165 s with the main controller. The water rose 11.8 mm in that flight. After a later fix of the water damping, the mission was flown again only until the cup was put down, and the water rose 4.1 mm. The main controller had 4.7 mm.
+In Simscape, the final runs flew the full mission with both controllers on the same 21 seeds. With the learned legs the cup came up and down without a fall or spill in 20 of 21, with the main controller in 21 of 21. The learned legs finish after about 123 s instead of 166 s ([final runs](results.md#final-runs)).
 
-On the same climb (seed 2) both controllers keep the water equally calm, at 3.5 and 3.6 mm, but the main controller climbs at 0.13 m/s. More seeds have not been compared. [Training and all numbers](design/rl-stairs.md). The correction of the cup's path by a small policy, planned at first, has not been started.
+With the cup the main controller climbs at 0.13 m/s, because it crawls. At a trot it climbs as fast as the learned legs, with less calm water but within all its limits ([comparison](analysis/controller-comparison.md#the-same-climb-at-the-same-pace)). [Training and all numbers](design/rl-stairs.md). The correction of the cup's path by a small policy, planned at first, was dropped.
 
 ## Keeping a model of this size manageable
 

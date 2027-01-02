@@ -6,9 +6,15 @@ P.n = 200;                    % MAP_N
 P.lid_f = p.sensors.lid_f;
 P.lid_r = p.sensors.lid_r;
 % cup on the pedestal from the wrist depth camera (cupFind.m, CUP-08)
-P.cup = struct('wrist', p.sensors.wrist, 'z_floor', 0.15, 'cup_band', 0.085, 'top_band', 0.008, ...
+pm = p.mission.pedestal_area;
+P.cup = struct('wrist', p.sensors.wrist, 'spot', [mean(pm(1:2)); mean(pm(3:4))], 'near', 0.28, 'z_floor', 0.15, 'cup_band', 0.085, 'top_band', 0.008, ...
     'cup_span', 0.12, 'n_top', 15, 'ring_in', 0.02, 'ring_out', 0.06, 'ring_tol', 0.03, 'n_ring', 5, 'cup_height', p.cup.height, 'cup_r', p.cup.outer_radius, 'grip_height', p.cup.grip_height, ...
-    'jump', 0.05, 'n_avg', 10, 'n_min', 3, 'n_lost', 10, 'near_lost', 0.15);P.self_box = [-0.50 0.52; -0.30 0.30; -0.65 0.35];   % base frame: points on the robot itself
+    'jump', 0.05, 'n_avg', 10, 'n_min', 3, 'n_lost', 10, 'near_lost', 0.15);
+% paddle on its stand from the same camera (paddleFind.m)
+P.pad = struct('wrist', p.sensors.wrist, 'spot', p.paddle.stand(1:3)', 'near', 0.35, 'near_z', 0.15, 'band', 0.035, 'r', p.paddle.radius, ...
+    'edge', 0.008, 'offset', p.paddle.offset(1), 'area', 0.2, 'n_points', 100, 'n_handle', 10, 'v_max', 0.1, 'w_max', 0.2, 'n_still', 3, ...
+    'jump', 0.05, 'n_avg', 10, 'n_min', 5, 'n_lost', 10, 'near_lost', 0.15);
+P.self_box = [-0.50 0.52; -0.30 0.30; -0.65 0.35];   % base frame: points on the robot itself
 P.z_min = -1.0; P.z_max = 2.5;                       % m above/below the base: keep
 P.ring = [0.5 4.0];           % confidence ring around the robot (SCN-01, 0.5-4 m, decision log 2026-12-12)
 P.down = sin(deg2rad(3));     % rays must point at least 3 deg down to count as top-surface points

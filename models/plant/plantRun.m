@@ -44,6 +44,8 @@ RT.pick_mass = P.cup.mass * scn.payload_scale;
 RT.ped = scn.pedestal_pose(:)';                    % [x y top_z yaw] W% Fun task: the paddle is the TCP payload (instead of the cup); the ball is
 % dropped 0.45 m above the keep-up home blade centre (robot standing).
 RT.paddle = double(fun.paddle && ~held);
+RT.pad_slip = 0;                                   % closings the handle slips out of (plantPaddleObject)
+if isfield(fun, 'slip'), RT.pad_slip = double(fun.slip); end
 if RT.paddle > 0.5
     RT.cup_mass = P.paddle.mass;
     RT.cup_com = P.paddle.com;

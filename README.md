@@ -8,12 +8,12 @@
 
 Entry by Mauro Madrid for the **MathWorks Global Student Challenge 2026**, project [Quadruped Robot with a Manipulator](https://mathworks.github.io/MATLAB-Simulink-Challenge-Project-Hub/projects/Quadruped%20Robot%20with%20a%20Manipulator/). The robot is a Unitree B2 with a Unitree Z1 arm.
 
-**Video:** to come · **Status:** 30 December 2026, the full mission works; final test runs are still to come
+**Video:** to come · **Status:** 1 January 2027, final runs done
 
 ## In one minute
 
-- **25 of 25** missions carried the cup up the stairs and back down without a fall or a spill, 24 of them under randomised conditions.
-- **200 of 200** table tennis balls returned in 20 randomised runs, launched at 4 to 6 m/s.
+- **21 of 21** final missions carried the cup up the stairs and back down without a fall or a spill, 20 of them under randomised conditions.
+- **192 of 200** table tennis balls returned in 20 randomised runs, launched at 4 to 6 m/s.
 - **No cheating:** in those tests the robot works from noisy simulated sensors, not from the simulator's exact state.
 - **0.5 ms** to plan the forces of all four feet, 100 times per second.
 - **AI did the building, a person did the steering:** Claude Code wrote the models, code and tests. Mauro set the goals, chose between designs, contributed ideas and reviewed the results.
@@ -29,15 +29,15 @@ A cup of water shows how well that works. The water sloshes about three times pe
 | Task | Result | Runs |
 |---|---|---|
 | Scan the surroundings | 95 % of the ground within 4 m mapped in 5 seconds | 1 |
-| Pick up the cup, climb, come back down | No fall and no spill in 25 of 25 | 25, 24 of them randomised |
+| **Pick up the cup, climb, come back down** | No fall and no spill in 21 of 21 | 21, 20 of them randomised |
+| **Everything in one mission, with table tennis** | 19 of 21 complete. In the other two the robot missed the paddle on its stand, [fixed since](docs/results.md#paddle-pick-up-after-the-fix) | the same 21 |
 | Get pushed sideways on the stairs, without the cup | Stays up in 21 of 21 (200 N climbing, 300 N descending) | 21 |
-| Return table tennis balls | 200 of 200 at 4 to 6 m/s | 20 randomised |
+| **Return table tennis balls** | 192 of 200 at 4 to 6 m/s | 20 randomised |
 | Return wide, fast and spinning balls | 15 of 20 | 2 randomised |
-| Everything in one mission, with table tennis | 3 of 3, returning 30 of 30 balls | 3, on 29 December |
 
-"Randomised" means different friction, step sizes, cup weight, starting position and sensor noise in every run. The scan was measured with the exact robot state, all other rows with the estimated one.
+Bold: final runs, all with one frozen version, before the paddle fix. The full mission has not been run again since. The other rows were measured during development. "Randomised" means different friction, step sizes, cup weight, starting position and sensor noise in every run. The scan was measured with the exact robot state, all other rows with the estimated one.
 
-**Still to come:** a comparison of our controller with a simple baseline, final runs with one frozen version, and the video. [All results, with conditions and what does not work yet](docs/results.md).
+[All results, with conditions and what does not work yet](docs/results.md)
 
 ## How it works
 
@@ -58,7 +58,7 @@ flowchart LR
 
 [The full tour, with diagrams](docs/how-it-works.md)
 
-**New: legs that learn.** Two neural networks, trained with reinforcement learning in the MuJoCo simulator, can take over the legs on the stairs. They climb with the cup at 0.4 m/s, three times as fast as the controller above. In MuJoCo, on varied stairs, all 48 robots made it each way without a fall or a spill. In Simscape they have completed one full mission, in 120 s instead of 165 s. Strong side pushes on the climb can still spill the water, and a comparison over many runs is still to come. [Training and results](docs/design/rl-stairs.md)
+**New: legs that learn.** Two neural networks, trained with reinforcement learning in the MuJoCo simulator, can take over the legs on the stairs. In the final runs in Simscape they carried the cup up and down without a fall or spill in 20 of 21 missions, and finished about 40 s sooner than the controller above. That speed comes from their faster gait: when our controller trots as well, it climbs just as fast and stays within its limits, while the learned legs keep the water calmer. [Training and results](docs/design/rl-stairs.md), [side by side](docs/analysis/controller-comparison.md)
 
 ## How MATLAB and Simulink were used
 
@@ -69,7 +69,7 @@ flowchart LR
 | **Stateflow** | Runs the mission, from the scan to the last ball |
 | **Model Predictive Control Toolbox** | Solver for the foot forces, now the backup for our own faster one |
 | **Robotics System Toolbox** | Robot masses and gravity, and a check of our own kinematics |
-| **MATLAB unit tests** | 383 passing tests on 31 December, from single formulas to the full robot model |
+| **MATLAB unit tests** | 390 passing tests on 1 January, from single formulas to the full robot model |
 | **Simulink Agentic Toolkit, MATLAB MCP Server** | Let the AI agent run MATLAB and inspect the models |
 
 **Worth opening:** the [predictive controller](models/control/srbdMpc.m) and its [fast solver](models/control/footForceQp.m), the [state estimator](models/estimation/ekfStep.m), the [stair detection](models/perception/stairFit.m), and the [paddle swing calculation](models/planning/strikeSolve.m).

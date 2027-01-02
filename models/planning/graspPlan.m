@@ -17,6 +17,8 @@ function [ee, g] = graspPlan(g, t, est, obj, K, ee)
 %     starts where the hand already is; then 6 done (held).
 %   Each move is a minimum-jerk blend of position and orientation (slerp) over
 %   its duration; the reference carries its velocity in ee.twist.
+%   The paddle is picked up the same way (planningStep: obj slot 1 is then the
+%   paddle, K.any: whatever weighs in the hand counts as held).
 %   The grip point is the camera's estimate taken when phase 1 starts, and
 %   again when phase 2 starts, if it moved less than K.regrip (the camera looks
 %   along the hand, so closer in it may lose the cup).
@@ -66,7 +68,7 @@ switch g.phase
             g.p1 = g.p1 + [0; 0; K.lift];
         end
     case 4
-        held = est.held_object == ObjectId.CUP || ~K.check;     % the paddle is too light to weigh
+        held = est.held_object == ObjectId.CUP || (K.any && est.held_object ~= ObjectId.NONE);
         if el >= dur(5) + K.t_check && ~held && g.tries < K.n_try - 1
             g.tries = g.tries + 1;
             g.phase = 0; g.t0 = t; g.p0 = g.p1; g.q0 = g.q1; g.t_closed = 0;

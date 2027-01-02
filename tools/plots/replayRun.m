@@ -214,7 +214,7 @@ if isfield(S, 'ball')
     tr = double(g.p_ball(max(1, find(tg >= t - 0.4, 1)):k, :));
     j0 = find(vecnorm(diff(tr), 2, 2) > 0.3, 1, 'last'); if ~isempty(j0), tr = tr(j0 + 1:end, :); end   % a new ball: no line to it
     Rt = quatToR(double(g.state.q_tcp(k, :))'); a = linspace(0, 2 * pi, 30); pt = st.p_tcp;
-    if S.pick && double(g.state.held_object(k)) ~= 2, Rt = eye(3); pt = S.p.paddle.stand(1:3)'; end    % on its stand until picked up (ObjectId.PADDLE)
+    if S.pick && double(g.state.held_object(k)) ~= 2, ys = S.p.paddle.stand(4); Rt = [cos(ys) -sin(ys) 0; sin(ys) cos(ys) 0; 0 0 1]; pt = S.p.paddle.stand(1:3)'; end    % on its stand until picked up (ObjectId.PADDLE)
     c = pt + Rt * S.p.paddle.offset(:) + S.p.paddle.radius * (Rt(:, 1) * cos(a) + Rt(:, 2) * sin(a));
     for j = 1:2
         set(S.ball(j), 'XData', S.ballXYZ{1} + pb(1), 'YData', S.ballXYZ{2} + pb(2), 'ZData', S.ballXYZ{3} + pb(3), 'Visible', onOff(fly));

@@ -1,8 +1,8 @@
 # Handoff for new threads
 
-Updated 30 December 2026. It describes the committed code on branch `g2-walk-scan`, commit `68e5d3f` (29 December); work that is not committed is marked. Read this first, then `CLAUDE.md` (rules), then only the documents your topic needs. Every design change, with its numbers and what was rejected, is a row in `docs/reference/decisions.md`.
+Updated 1 January 2027. The final runs were flown with commit `66313d2` on `main`; the models have not changed since. Read this first, then `CLAUDE.md` (rules), then only the documents your topic needs. Every design change, with its numbers and what was rejected, is a row in `docs/reference/decisions.md`.
 
-**In one paragraph:** the full mission works on estimated state: scan, pick up the cup, up the stairs, backward down again, cup back on its pedestal, paddle, ten table tennis balls. Learned legs for the stairs (reinforcement learning in MuJoCo) are selectable as controller L, climb at 0.4 m/s and passed the full mission on seed 0: `docs/design/rl-stairs.md`.
+**In one paragraph:** the full mission works on estimated state: scan, pick up the cup, up the stairs, backward down again, cup back on its pedestal, paddle, ten table tennis balls. Learned legs for the stairs (reinforcement learning in MuJoCo) are selectable as controller L, climb at 0.4 m/s: `docs/design/rl-stairs.md`. Final runs on seeds 0 to 20: controller W passes 19 of 21 missions and carries the cup in 21 of 21, the learned legs 17 and 20 of 21: `docs/results.md`.
 
 | For | Read |
 |---|---|
@@ -22,15 +22,15 @@ MathWorks Global Student Challenge 2026: a Unitree B2 with a Z1 arm in Simscape 
 
 Mauro moved the dates forward on 26 December and wants nothing dropped. The gate dates in `docs/design/milestones.md` are the old plan.
 
-| Date | Target | State on 30 December |
+| Date | Target | State on 1 January |
 |---|---|---|
-| 3 January | Walking controller frozen | Leg control and stair planning unchanged since the missions of 27 December, except the wide stance at the table |
+| 3 January | Walking controller frozen | Done. Frozen for the final runs |
 | 10 January | Nominal mission works from start to end | Done 27 December |
-| 15 January | Fun task done, feature freeze | Table tennis done 29 December. Learned legs in progress |
-| 19 January | Final randomised runs on the EKF | Not started. The baseline controller D needs a repair first |
-| 22 January | README and video finished, submitted (hard deadline: 5 March) | README draft exists. No video yet |
+| 15 January | Fun task done, feature freeze | Done: table tennis 29 December, learned legs 31 December |
+| 19 January | Final randomised runs on the EKF | Done 1 January. Instead of the baseline D the learned legs are compared |
+| 22 January | README and video finished, submitted (hard deadline: 5 March) | README and results page done. No video yet |
 
-Next: finish the learned legs, then the fault cases (MIS-04, MIS-05), chart coverage (MIS-06), the final comparison, README and video.
+Next: the video, registration and submission. Useful if there is time: full missions with the corrected paddle pick-up, the fault cases (MIS-04, MIS-05), chart coverage (MIS-06).
 
 ## What exists
 
@@ -40,13 +40,13 @@ Next: finish the learned legs, then the fault cases (MIS-04, MIS-05), chart cove
 | Walking (controller W) | Trot and crawl on flat ground, uneven ground and up and down the stairs, on the EKF. Going down is always backward: facing down, the shins pass through the steps |
 | Side pushes on the stairs (0.2 s) | 200 N climbing and 300 N descending: 21 of 21 stay up, 19 meet every stair Must |
 | Cup | Crawl on the stairs and trot on flat and uneven ground without spilling |
-| Mission (Stateflow) | `STAND -> SCAN -> APPROACH_PEDESTAL -> PICK_CUP -> CLIMB -> AT_TOP -> DESCEND -> RETURN_CUP -> PLACE -> PICK_PADDLE -> TO_TABLE -> PLAY -> DONE`, `missionRun(seed, 'StateSource', 'EKF')`, 175 s. **Up to the end of the descent** (27 December, about 90 s): seeds 0 to 20 all pass, spill margin 0.38 to 0.53, every stair Must met; seeds 21 to 24, never tuned on, pass too. **With table tennis** (29 December): seeds 0 and 3 pass with 10 of 10 balls; the committed version was flown once more, seed 3, 10 of 10 |
-| Empty hand | Noticed from the arm torques (`heldCup`); the robot picks up again, up to three times. Without a cup it folds the arm and stays standing |
-| Table tennis | Level 1 (keeping the ball up, standing): 57 hits in 30 s, `keepUpRun(32)`. Level 2 (launcher, standing), 28 December: `returnRun(10, 'Seed', s, 'StateSource', 'EKF')`, seeds 1 to 20 200 of 200, 20 in a row on seed 21, foot slip at most 11 mm. Aimed returns `'Zone', 1` or `2`: 20 of 20 in the asked half; balls up to 0.5 m to the side `'Side', 0.5`: 59 of 80 over seeds 1 to 8 without steps (59 of 64 within reach, 0 of 16 beyond 0.80 m to the left of the base). `offlineRally` tests planner settings in seconds |
+| Mission (Stateflow) | `STAND -> SCAN -> APPROACH_PEDESTAL -> PICK_CUP -> CLIMB -> AT_TOP -> DESCEND -> RETURN_CUP -> PLACE -> PICK_PADDLE -> TO_TABLE -> PLAY -> DONE`, `missionRun(seed, 'StateSource', 'EKF')`, 175 s. **Up to the end of the descent** (27 December, about 90 s): seeds 0 to 20 all pass, spill margin 0.38 to 0.53, every stair Must met; seeds 21 to 24, never tuned on, pass too. **With table tennis, final runs** (1 January): seeds 0 to 20, 19 of 21 pass, the cup never spills (margin 0.75 to 0.83), every stair Must met |
+| Empty hand | Noticed from the arm torques (`heldCup`); the robot picks up again, up to three times. Without a cup it folds the arm and stays standing. The same for the paddle (1 January): found with the wrist camera (`paddleFind`), weighed at rest (`heldCup`), three tries, then DONE. Pick-up alone, about 4 minutes a run: `paddleSet('missed')`, `paddleSet(17, 'Slip', 1, 'StopTime', 32)` |
+| Table tennis | Level 1 (keeping the ball up, standing): 57 hits in 30 s, `keepUpRun(32)`. Level 2 (launcher, standing), 28 December: `returnRun(10, 'Seed', s, 'StateSource', 'EKF')`, seeds 1 to 20 200 of 200, 20 in a row on seed 21 (final runs, 1 January: 192 of 200), foot slip at most 11 mm. Aimed returns `'Zone', 1` or `2`: 20 of 20 in the asked half; balls up to 0.5 m to the side `'Side', 0.5`: 59 of 80 over seeds 1 to 8 without steps (59 of 64 within reach, 0 of 16 beyond 0.80 m to the left of the base). `offlineRally` tests planner settings in seconds |
 | Learned legs on the stairs | Controller L, `missionRun(seed, 'StateSource', 'EKF', 'Controller', 'L')`. MuJoCo: 48 of 48 up and down at 0.4 m/s with the cup. Full mission in Simscape, seed 0 (31 December): passes, 10 of 10 balls, done after 120 s (W: 165 s); with the last correction of the cup estimate flown again up to the put-down, water at most 4.1 mm. Seeds 1 and 2 flown on the stairs only, up and down: no fall, no spill. `docs/design/rl-stairs.md` |
-| RL residual (cup correction) | Only the interface: `models/rl/rl_policy.slx` is a placeholder. Not started. The learning work went to the stairs instead (30 December); whether the cup correction is still wanted is open |
+| RL residual (cup correction) | Dropped; only the interface exists (`models/rl/rl_policy.slx` is a placeholder). The learning work went to the stairs instead |
 
-**Missing for the full mission:** the fault cases (MIS-04 new scan after a poor map, MIS-05 slow down when the cup is at risk) and the chart's coverage (MIS-06). It has been flown with table tennis on few seeds only. It climbs at the crawl; the trot climb with the cup has not been tried in the mission.
+**Missing for the full mission:** the fault cases (MIS-04 new scan after a poor map, MIS-05 slow down when the cup is at risk) and the chart's coverage (MIS-06). It climbs at the crawl. The trot climb with the cup works on its own (seeds 0 to 2, 4.6 s on the stairs, `docs/analysis/controller-comparison.md`), but has not been tried in the mission, nor the way down.
 
 **Table tennis in the mission, 29 December:** after the descent the cup goes back on its pedestal, the robot takes the paddle from its stand, turns to the table, corrects its place from the table's outline in the lidar and returns 10 balls. Seeds 0 and 3: predicted ball position at most 25 and 18 mm off (Must 50). Wide, fast and spinning balls (`returnRun`, seeds 3 and 4): 15 of 20. Design and results: `docs/design/table-tennis-mission.md`, `docs/design/table-tennis-spin.md`.
 
@@ -68,7 +68,7 @@ Next: finish the learned legs, then the fault cases (MIS-04, MIS-05), chart cove
 - Sets of flights, in `tools/flights`: `pushRep` (pushes on the stairs from shifted starts), `trotEkf`, `pushCupE`, `roughCup`, `missionSet` (full missions), `downSet` (only the way down with the cup, 13 minutes). Also `stairCupRun`, `missionRun`, `keepUpRun` and `returnRun` in `tests/walk`. `tools/tennis/offlineRally` tests table tennis settings in seconds.
 - **Flights while you edit:** never edit the sources of a copy that is flying. Make a second copy with `tools/flights/syncCopy.sh <repo> <copy>` and fly there with `runCopy.sh`.
 - At most three MATLABs at once on this PC, and start them about 90 s apart, or `interfaces.sldd` clashes and one dies.
-- Last full test run: 29 December, 369 passed, 0 failed, 1 skipped (a picture test that needs a saved run). The spin network was switched off after it; table tennis and ball filter tests were repeated then (22 of 22).
+- Last full test run: 1 January, 390 passed, 0 failed (in parts; the perception tests again after the last change to `paddleFind`).
 - **Changed a `*Params.m` file?** Simulink does not notice. Use `'Rebuild', 'force'` once; `runCopy.sh` does.
 - The compiled plant can only be built on its own (else "non-tunable (RT)"): `walkRun`, `missionRun`, `keepUpRun` and `returnRun` do that themselves (`ensurePlant`, about 6 min in a fresh clone). After `buildPlant`, start a fresh MATLAB first.
 - Some sources have Windows line endings, where multi-line search and replace silently does nothing. Check the diff after a scripted edit.
@@ -101,18 +101,19 @@ Settings that look odd but have a reason:
 
 ## Open problems
 
-- **Cup numbers from before 31 December 2026** were flown practically without water damping: first the cup accelerometer in the plant was wrong, then the estimate ignored a cup that had been picked up (`docs/reference/decisions.md`). With both corrected the mission of controller W, seed 0, has 4.7 instead of 9.6 mm of water rise (margin 0.77). Other seeds have not been flown again.
+- **Full mission not flown since the paddle fix.** In the final missions the paddle was missed in 5 of 42 (W seeds 16 and 19, L seeds 12, 13 and 18), because the estimated pose is 2 to 3 cm and 0.8 to 2.5 deg off after the stairs and the stand's place was taken as known. Now the wrist camera finds the handle; from those five places the pick-up alone works 5 of 5, hand at most 2.4 mm from the handle (`docs/results.md`). Mauro decided against repeating the full missions for it.
+- **MIS-03 is not met:** the torque jumps at a change of task by up to 27 % of the motor limit (W) and 41 % (L), 20 % is allowed.
+- **Cup numbers from before 31 December 2026** were flown practically without water damping: first the cup accelerometer in the plant was wrong, then the estimate ignored a cup that had been picked up (`docs/reference/decisions.md`). The final runs are the first ones with both corrected.
 - Climb seed 1 with a 200 N push misses a stair Must in 2 of 4 flights. In one of them (start shift k4, run `pushup_EKF_f1_R_t420_200N_s1_k4`) the front right knee still reaches its limit for 74 ms while the leg carries weight.
 - 300 N on the climb (2 of 4 fell) and 400 N on the descent (most fell), last flown on 24 December.
 - The trot at friction 0.3 is unreliable.
 - `swing_collision_count` and `arm_contact` in the plant are constants, so STR-05 and STR-10 are not tested. Use `metrics.shinContact` for shins; some pushed descents touch a step by up to 13 mm.
-- Controller D falls at once at the crawl. It is meant as the baseline in the final comparison, so it needs a fix or another baseline.
-- The final comparison needs about 600 runs. At the present speed that does not fit in a few nights; plan it early.
+- Controller D falls at once at the crawl. No longer needed: the comparison is W against the learned legs.
 
 ## Lessons
 
 - **One flight proves little.** Repeat a close case at least 8 times with the start shifted by 0.1 mm, and always include seeds you did not tune on.
-- **Identical numbers mean your change did not run.** Check that before drawing conclusions.
+- **Identical numbers mean your change did not run.** Check that before drawing conclusions. Planner settings are read when the model loads: fly each variant in a fresh MATLAB.
 - **To find a cause,** compare two nearly identical flights at the moment they split.
 - After a fix on the climb, fly the descent too, and the other way round.
 

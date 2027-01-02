@@ -10,7 +10,9 @@ arguments
     goalX (1,1) double
     stopTime (1,1) double
     opts.Mission (1,:) char = 'STUB'
-    opts.MissionStart (1,:) char {mustBeMember(opts.MissionStart, {'STAND', 'TOP'})} = 'STAND'   % TOP: starts on the top landing with the cup
+    opts.MissionStart (1,:) char {mustBeMember(opts.MissionStart, {'STAND', 'TOP', 'PADDLE'})} = 'STAND'   % TOP: starts on the top landing with the cup, PADDLE: at the paddle's pick-up
+    opts.EstErr (1,4) double = [0 0 0 0]   % [x y z yaw] m, rad: the EKF starts this far off
+    opts.PaddleSlip (1,1) double = 0       % the handle slips out of the first closings of the gripper
     opts.Perception (1,:) char = 'STUB'
     opts.Env (1,:) char = 'FLAT'
     opts.Rebuild (1,:) char {mustBeMember(opts.Rebuild, {'auto', 'force', 'off'})} = 'auto'
@@ -36,7 +38,7 @@ cfg = defaultCfg();
 cfg.plant = 'SIM'; cfg.controller = opts.Controller; cfg.planning = 'REAL'; cfg.mission = opts.Mission;
 cfg.stopTime = stopTime; cfg.missionStart = opts.MissionStart;
 cfg.perception = opts.Perception; cfg.env = opts.Env;
-cfg.stateSource = opts.StateSource;
+cfg.stateSource = opts.StateSource; cfg.estErr = opts.EstErr; cfg.paddleSlip = opts.PaddleSlip;
 cfg.cupHeld = opts.CupHeld;
 cfg.push = opts.Push;
 if ~isnan(opts.Mu), cfg.scenario.mu = opts.Mu; end

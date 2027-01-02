@@ -2,7 +2,8 @@ function [obj, s] = cupFind(s, wd, est, obj, P)
 %CUPFIND Cup and pedestal from the wrist depth image (CUP-08).
 %   The wrist camera pose comes from the estimated TCP pose (est.p_tcp,
 %   est.q_tcp) and the camera mount P.wrist. Every pixel with a return is
-%   turned into a point in W. The cup is the small group of points at the top
+%   turned into a point in W; those further than P.near from the middle of the
+%   pedestal's search area are dropped (the paddle stands 0.39 m beside it). The cup is the small group of points at the top
 %   of what the camera sees: the points within P.cup_band of the highest
 %   point, if they spread less than P.cup_span (the pedestal top is wider).
 %   Its centre is the mean of the points within P.top_band of the top (the
@@ -36,7 +37,7 @@ found = false;
 c = zeros(3, 1);
 if n > 20
     X = pts(:, 1:n);
-    X = X(:, X(3, :) > P.z_floor);
+    X = X(:, X(3, :) > P.z_floor & (X(1, :) - P.spot(1)).^2 + (X(2, :) - P.spot(2)).^2 < P.near^2);
     if size(X, 2) > 10
         zt = max(X(3, :));
         C = X(:, X(3, :) > zt - P.cup_band);
